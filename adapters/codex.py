@@ -232,7 +232,8 @@ def _write_hooks_json(dest_root, plan, dry_run, command_root=None):
             # automatic command/error capture can retain sensitive content.
             # route_nudge is Claude-specific: a standalone Codex session cannot
             # dispatch itself to a Codex Builder. Codex gets its routing guidance
-            # from AGENTS.md instead.
+            # from AGENTS.md instead. context_nudge (ADR-0028 D2c) is Claude-only
+            # too: it reads Claude Code transcript usage records.
         }
     }
     target = dest_root / "hooks.json"

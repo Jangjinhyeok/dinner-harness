@@ -12,6 +12,20 @@ protocol and never dispatches. The Codex adapter copies portable safety handlers
 excludes this hook from its generated `hooks.json`; a Codex session receives its guidance through
 `AGENTS.md` instead.
 
+`context_nudge` (ADR-0028 D2c, 2026-12-02) is a second Claude-only, advisory `UserPromptSubmit`
+hook, kept separate from `route_nudge` so it also fires on questions and a slow transcript read
+cannot affect the `[risk]` injection. It reads the last and first assistant `usage` records through
+`lib/context_usage.py` (bounded backward/forward scans, no message content) and, when context growth
+since the session's first call reaches `CONTEXT_NUDGE_SOFT` (default 120000) or `CONTEXT_NUDGE_HARD`
+(default 150000), injects one Korean line: recommend `/clear` or a new session if the prompt is
+unrelated, then answer it anyway. It never blocks and logs nudges and misses (not below-threshold
+prompts) to `logs/context_nudge.log`. `statusline/context_status.py` is the optional, user-wired
+status line built on the same library; the template does not set `statusLine`. The template's
+`env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = 300000` (ADR-0028 D2b) lowers auto-compaction from the
+~400K default; compaction fires about 33K below the window (~267K), which keeps both nudge levels
+reachable on a ~97K start. The env var outranks `/autocompact`, `--autocompact` and
+`autoCompactWindow`, so it applies to every session and model until removed.
+
 이 디렉터리는 Claude Code의 **PreToolUse·PostToolUse hook 안전망** 인프라를 담는다. hook은 Claude가 도구를 실행하기 *직전(PreToolUse)·직후(PostToolUse)*에 자동으로 끼어들어 검사하고, 종료 코드로 통과(exit 0)/차단(exit 2)을 결정한다(advisory hook은 차단 없이 제안·로깅만 한다). 사용자가 직접 호출하지 않는다.
 
 ADR-0001~0005는 이 repo(dinner-harness) 이전 dinner-claude 시절 문서로, 여기엔

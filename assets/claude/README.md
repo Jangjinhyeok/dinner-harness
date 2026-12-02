@@ -19,9 +19,9 @@
 │   ├── verification-loop/
 │   ├── ue-umg-review/         # 본인 자작 (구 _personal/ — 2026-06-10 직하 이동, 나머지 둘은 중복 삭제)
 │   └── harness-review/        # 본인 자작 (2026-06-16 — harness 구조 정합 리뷰, propose+apply)
-├── hooks/                     # PreToolUse(secret_scan, shell_guard, scope_check, suggest_compact) + PostToolUse·PostToolUseFailure(learning_log) + UserPromptSubmit(route_nudge)
+├── hooks/                     # PreToolUse(secret_scan, shell_guard, scope_check, suggest_compact) + PostToolUse·PostToolUseFailure(learning_log) + UserPromptSubmit(route_nudge, context_nudge) + statusline/(context_status, 선택)
 │   ├── launchers/             # 인자 없는 절대경로 BAT wrapper
-│   ├── handlers/              # Python 핸들러 (secret_scan·shell_guard·scope_check·suggest_compact·learning_log·route_nudge)
+│   ├── handlers/              # Python 핸들러 (secret_scan·shell_guard·scope_check·suggest_compact·learning_log·route_nudge·context_nudge)
 │   ├── lib/                   # fail-open / timeout 공통 wrapper
 │   ├── rules/                 # 패턴·스코프 룰셋 JSON
 │   └── logs/                  # JSON-lines 로그 (동기화·git 제외). repo의 hooks/tests/는 설치 제외
@@ -65,7 +65,7 @@
 
 ## hooks (PreToolUse + PostToolUse + UserPromptSubmit 안전망)
 
-`hooks/`는 Claude Code가 도구 실행 직전(PreToolUse)·직후(PostToolUse) 및 프롬프트 제출 시(UserPromptSubmit)에 끼어드는 자작 안전망이다. 현재 차단형 hook 셋(`secret_scan`, `shell_guard`, `scope_check`)과 advisory-only hook 셋(`suggest_compact`, `learning_log`, `route_nudge`)이 있다. Builder-first 전용 `builder_guard`는 ADR-0023으로 폐기되었다.
+`hooks/`는 Claude Code가 도구 실행 직전(PreToolUse)·직후(PostToolUse) 및 프롬프트 제출 시(UserPromptSubmit)에 끼어드는 자작 안전망이다. 현재 차단형 hook 셋(`secret_scan`, `shell_guard`, `scope_check`)과 advisory-only hook 넷(`suggest_compact`, `learning_log`, `route_nudge`, `context_nudge`)이 있다. Builder-first 전용 `builder_guard`는 ADR-0023으로 폐기되었다.
 
 ADR-0001~0005는 이 repo(dinner-harness) 이전 dinner-claude 시절 문서로, 여기엔
 없다 — 배경은 docs/architecture/ADR-0006-option-a.md의 Context 절 참조.
@@ -78,6 +78,7 @@ ADR-0001~0005는 이 repo(dinner-harness) 이전 dinner-claude 시절 문서로,
 | `suggest_compact` | Pre · Edit·Write | Edit·Write 누적(기본 50회, `COMPACT_THRESHOLD`) 시 `systemMessage`로 사용자에게 `/compact` 제안. 룰셋·차단 없음, 항상 exit 0 (advisory) | strategic-compact skill (ECC), 2026-06-01 |
 | `learning_log` | Post·PostFailure · Bash·PowerShell | Bash/PowerShell 출력의 강한 실패 신호(컴파일/링크/빌드 에러 등)만 포착 → `learning_log.log`. `learnings-review` skill이 반복 항목을 CLAUDE.md로 승격. 차단 없음, 항상 exit 0 (advisory) | ADR-0004 / gap #4, 2026-06-01 |
 | `route_nudge` | UserPromptSubmit | 구현 의도마다 inline 기본 실행 route(ADR-0023)와 `[risk]`(첫 수정 전 Risk 보고)·`[language]`(한국어 고정) 지시를 한국어로 context에 주입하고, UE 도메인 신호에는 focused reference consult 권고도 덧붙임. 차단·직접 dispatch 없음(항상 exit 0) | 2026-06-16, 2026-08-07 auto-route protocol, 2026-11-17 한국어화 |
+| `context_nudge` | UserPromptSubmit | 세션 시작 대비 컨텍스트 증가량이 `CONTEXT_NUDGE_SOFT`(기본 120K)를 넘으면 "앞 작업과 무관하면 `/clear`·새 세션을 권하고 요청은 그대로 처리" 한 줄을 주입, `CONTEXT_NUDGE_HARD`(기본 150K) 이상이면 `/compact` 권유를 덧붙임. transcript는 끝에서부터 제한된 크기만 읽음. 차단 없음(항상 exit 0) | ADR-0028 D2c, 2026-12-02 |
 
 공통 인프라: `settings.json` → 인자 없는 절대경로 BAT(`launchers/`) → `py -3` 핸들러(`handlers/`) → `lib/common.py`의 `run_handler` fail-open wrapper(200ms timeout, 예외 전건 catch, exit 0 기본). 정책 차단만 exit 2. 인자 없는 BAT 절대경로 패턴은 Claude Code Windows 빌드의 hook command argument escaping 결함 회피책이다.
 
@@ -171,7 +172,7 @@ Two-CLI workflow 인프라(`roles/`, `rules/_mode/`, HANDOFF/RESULT)는 이 1-CL
 | Engine specialist agents | `agents/_ue/*`, `agents/_unity/*` (허브 2개) + `docs/specialists/*` (leaf 참조 문서 8개) | 모델이 현행 버전 UE5/Unity API를 hallucination 없이 신뢰성 있게 모름 | base 모델이 타깃 엔진 버전 API를 안정적으로 정확히 다룸 → 허브만 남기고 하위 specialist 축소. **2026-07-02 1단계 실행됨** — 양 머신 conformance 감사(leaf 실사용 6주 1세션)로 leaf 8개를 agent→참조 문서로 강등, 허브가 Read로 소비. 다음 신호: consult가 선택 사항인 현재도 허브 자체가 계속 미사용이면 허브 축소 검토 |
 | Domain agents | `agents/_gamedev/*`, `agents/_core/*` | 멀티도메인 대형 작업이 단일 context를 오염시킴 (token economy·역할 분리) | 단일 context가 대형 다영역 작업을 오염 없이 처리 → Task 위임 라우팅 축소; 도메인 매칭 작업에서 agent 위임이 계속 0이면 라우팅 규칙 축소 검토 |
 | Orchestration rules | `rules/agent-routing.md` | 모델이 적합한 specialist topology를 자동 선택 못 함 | 모델이 최적 sub-agent 조합을 self-route → 라우팅 규칙 축소 |
-| hooks (enforcement) | `secret_scan`, `shell_guard`, `scope_check`, `suggest_compact`, `learning_log`, `route_nudge` | 결정론적 안전망을 모델이 self-guarantee 못 함 | 부품별 개별 판정: 모델이 시크릿을 절대 방출 안 함→`secret_scan`, 파괴 명령·hook 우회를 절대 시도 안 함→`shell_guard`, 범위를 절대 안 벗어남→`scope_check`, auto-compaction 신뢰→`suggest_compact`, 학습을 self-persist→`learning_log`, 적합 specialist를 self-route→`route_nudge`. (단 `scope_check`는 always-block layer 가치가 모델 개선과 무관하므로 dryrun 영구 유지 — 위 "hooks" 절 참조) |
+| hooks (enforcement) | `secret_scan`, `shell_guard`, `scope_check`, `suggest_compact`, `learning_log`, `route_nudge`, `context_nudge` | 결정론적 안전망을 모델이 self-guarantee 못 함 | 부품별 개별 판정: 모델이 시크릿을 절대 방출 안 함→`secret_scan`, 파괴 명령·hook 우회를 절대 시도 안 함→`shell_guard`, 범위를 절대 안 벗어남→`scope_check`, auto-compaction 신뢰→`suggest_compact`, 학습을 self-persist→`learning_log`, 적합 specialist를 self-route→`route_nudge`. (단 `scope_check`는 always-block layer 가치가 모델 개선과 무관하므로 dryrun 영구 유지 — 위 "hooks" 절 참조) |
 
 ### 주요 변경 이력
 

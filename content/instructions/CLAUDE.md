@@ -57,17 +57,19 @@
 
 기본은 메인 Claude 세션이 요구사항 해석·설계 판단·구현·검증·결과 통합과 최종 책임을 같은 세션에서 유지하는 것이다. 역할 전환이나 HANDOFF 없이 같은 세션에서 완료한다. 평범한 `claude` 세션이 곧 직접 수정 세션이다.
 
+토큰·컨텍스트 절약은 하네스의 1차 목적이다(ADR-0028). 같은 품질과 안전 경계를 지키는 선에서 컨텍스트를 덜 쓰는 경로를 고른다.
+
 ### Risk 정책
 
 - Risk는 `LOW/HIGH` 2단계다. Compute의 `LOW/NORMAL/HIGH` 및 model effort와 구별한다.
-- 비단순 작업(계획 수립 포함) 시작 시 `~/.claude/rules/autonomy-policy.md` 원문을 읽고 적용한다. 같은 세션에서 읽은 원문은 변경되지 않았다면 재사용한다.
+- 비단순 작업(계획 수립 포함)에는 자동 로드된 `~/.claude/rules/autonomy-policy.md`를 적용한다. 이미 컨텍스트에 있으므로 다시 Read하지 않는다.
 - 시작 보고는 작업 시작 시(늦어도 첫 파일 수정 전에) 사용자에게 `Risk: LOW|HIGH / 근거: 영향·가역성 / 검증: 필요한 검사·독립 검토 / 수용 조건: 결과 수용에 필요한 조건`을 짧게 제시한다. 같은 세션의 후속 기능 요청도 새 시작 보고 대상이다. 조사로 위험이 바뀌면 갱신한다. 사소한 작업에 질문이나 별도 문서를 강제하지 않는다.
 - LOW는 계획 명시 후 재승인 없이 진행해 검증과 결과 보고로 완료한다. HIGH(replication/RPC/net serialization, save format, live config, migration, security, public API/ABI, build/packaging pipeline, 큰 blast radius·비가역 변경, 모호하면 HIGH)는 로컬 구현은 진행하되 독립 검토와 사람의 결과 수용 전에는 완료 수용을 선언하지 않는다.
 - 완료 보고는 계획·구현·실행한 검증·독립 검토·사람 수용을 구분하고 실제 충족/미충족을 표시한다. 수행하지 않은 검토는 `not_run`이다. `REQUEST CHANGES`/FAIL 반영은 수정 완료이며 재검토 PASS가 아니다.
 
 ### 위임
 
-- 비단순 구현 전 `~/.claude/rules/agent-routing.md`를 읽고 직접 수행/native subagent를 고른다. 설계 불확실성·변경 영향·검증 가능성·문맥 전달 비용을 기준으로 하며 파일 수만으로 위임하지 않는다. 작은 작업은 위임 비용이 더 크면 직접 수행한다.
+- 비단순 구현 전 자동 로드된 `~/.claude/rules/agent-routing.md`에 따라 직접 수행/native subagent를 고른다(다시 Read하지 않는다). 설계 불확실성·변경 영향·검증 가능성·문맥 전달 비용을 기준으로 하며 파일 수만으로 위임하지 않는다. 작은 작업은 위임 비용이 더 크면 직접 수행한다.
 - 일반 독립 리뷰는 `code-reviewer`, C++ 전문 검토는 `cpp-reviewer` subagent를 명시한다. 엔진 신호가 있으면 `unreal-specialist`/`unity-specialist`와 `docs/specialists/`의 필요한 문서를 활용한다(필수 consult 아님).
 - 동일 tree에서 병렬 구현하지 않는다. 병렬 writer가 필요하면 소유 파일·격리 위치·통합 방식을 먼저 정한다. parent가 검증과 완료 책임을 유지한다.
 - interactive 모델/effort는 앱 모델 선택기나 CLI 옵션으로 사용자가 고른다. native subagent는 frontmatter의 `model: fable`과 `effort`(구현 `medium`, 검토·설계 `high`)를 따른다. Fable 사용 한도로 subagent가 API error로 실패하면 Agent 호출에 `model: "opus"`를 넘겨 재시도한다. 선정 근거는 harness repo의 ADR-0023이다.

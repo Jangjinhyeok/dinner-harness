@@ -4,10 +4,10 @@
 
 ## At a glance
 
-- **What**: a personal development harness built while using AI coding agents (Claude Code, Codex) on real work, to stop out-of-scope edits and unverified "done" reports.
+- **What**: a personal development harness built while using AI coding agents (Claude Code, Codex) on real work, to stop out-of-scope edits and unverified "done" reports, and to cut wasted tokens and context. Safety guardrails are never traded for token savings (ADR-0028).
 - **Core features**: verification and approval scaled by change risk (LOW/HIGH), a fresh-context independent review agent, and hooks that block scope violations, secret exposure and dangerous shell commands up front.
 - **History**: started as a single Claude Code session → added a 2-CLI structure to cut subscription cost (Claude design/review, Codex implementation, HANDOFF/RESULT file handoff, git delta checks before and after each turn) → now 1-CLI (Claude) by default, with 2-CLI kept as an optional path.
-- **Evidence**: structural decisions are recorded as ADRs (`docs/architecture/`); per-role models are chosen by comparing quality, cost and time on public benchmarks.
+- **Evidence**: structural decisions are recorded as ADRs (`docs/architecture/`), each stating its token/context impact (measured or estimated); per-role models are chosen by comparing quality, cost and time on public benchmarks, and actual usage is measured with `py -3 token_report.py`.
 - **Use**: used directly on personal projects and professional development.
 
 Source of truth for a Claude-first personal harness (ADR-0023). Main owns requirements, decomposition,
@@ -191,8 +191,9 @@ Source catalog. The manifest and generated checks determine Codex installation c
 - `unity-specialist`
 - `unreal-specialist`
 
-### Hooks (6)
+### Hooks (7)
 
+- `context_nudge`
 - `learning_log`
 - `route_nudge`
 - `scope_check`

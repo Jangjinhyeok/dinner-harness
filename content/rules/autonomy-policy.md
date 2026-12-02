@@ -18,8 +18,7 @@ migration/schema, security(auth/crypto/trust/anti-cheat), public API/ABI, build/
 ## 기본 경로의 시작·완료 보고
 
 이 정책은 단일 inline 세션(Claude 또는 Codex)의 탐색·계획·구현·검증에도 적용한다. Two-CLI는 선택적 실행
-방식이며 정책 적용 조건이 아니다. 비단순 작업은 계획 수립부터 이 원문을 읽는다.
-같은 세션에서 읽은 원문은 변경되지 않았다면 재사용한다.
+방식이며 정책 적용 조건이 아니다.
 
 시작 시 짧게 `Risk: LOW|HIGH / 근거: 영향·가역성 / 검증: 필수 검사·독립 검토 /
 수용 조건: 검증·검토·HIGH 사람 결과 수용`을 제시한다. 조사 중 위험이 바뀌면 근거와

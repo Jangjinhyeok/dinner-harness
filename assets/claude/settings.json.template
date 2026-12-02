@@ -10,7 +10,8 @@
   },
     "env": {
       "CLAUDE_SECRET_SCAN_MODE": "enforce",
-      "CLAUDE_SHELL_GUARD_MODE": "enforce"
+      "CLAUDE_SHELL_GUARD_MODE": "enforce",
+      "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"
     },
   "permissions": {
     "deny": [
@@ -118,6 +119,10 @@
           {
             "type": "command",
             "command": "<CLAUDE_HOME>/hooks/launchers/route_nudge.cmd"
+          },
+          {
+            "type": "command",
+            "command": "<CLAUDE_HOME>/hooks/launchers/context_nudge.cmd"
           }
         ]
       }
