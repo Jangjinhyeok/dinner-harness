@@ -1,6 +1,7 @@
 ---
 name: hotfix
 description: Apply a narrow emergency fix with reproduction, verification and rollback notes when explicitly invoked.
+disable-model-invocation: true
 ---
 
 # Hotfix

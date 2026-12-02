@@ -1,6 +1,7 @@
 ---
 name: changelog
 description: "Auto-generates a changelog from git commits (and optional planning docs). Produces both an internal and a player-facing version. Use for release notes / 'what changed since last version'."
+disable-model-invocation: true
 argument-hint: "[version|tag|since-date]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write

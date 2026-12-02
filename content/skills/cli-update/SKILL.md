@@ -1,6 +1,7 @@
 ---
 name: cli-update
 description: Check or update only the requested Codex or Claude CLI through its actual installation channel.
+disable-model-invocation: true
 ---
 
 # CLI Update

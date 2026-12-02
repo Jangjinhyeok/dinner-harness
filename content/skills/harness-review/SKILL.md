@@ -1,6 +1,7 @@
 ---
 name: harness-review
 description: Audit dinner-harness source, generated target wiring and observed workflow evidence without requiring a vendor runtime.
+disable-model-invocation: true
 ---
 
 # Harness Review

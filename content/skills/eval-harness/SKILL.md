@@ -1,6 +1,7 @@
 ---
 name: eval-harness
 description: Define behavioral capability and regression cases for agent workflows with explicit graders and measured attempts.
+disable-model-invocation: true
 ---
 
 # Evaluation Harness

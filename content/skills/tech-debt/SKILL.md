@@ -1,6 +1,7 @@
 ---
 name: tech-debt
 description: Inspect, record or prioritize concrete technical debt while preserving existing register entries.
+disable-model-invocation: true
 ---
 
 # Technical Debt

@@ -1,6 +1,7 @@
 ---
 name: walkthrough
 description: Explain the structure and data flow of requested code or recent changes through a guided read-only tour.
+disable-model-invocation: true
 ---
 
 # 코드 투어

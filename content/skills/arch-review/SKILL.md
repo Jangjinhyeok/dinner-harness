@@ -1,6 +1,7 @@
 ---
 name: arch-review
 description: Review a specified change for correctness, architecture, compatibility, testability and performance without modifying files.
+disable-model-invocation: true
 ---
 
 # Architecture and Code Review

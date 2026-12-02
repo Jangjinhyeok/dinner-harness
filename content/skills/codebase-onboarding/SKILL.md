@@ -1,6 +1,7 @@
 ---
 name: codebase-onboarding
 description: Map an unfamiliar repository's architecture, entry points, conventions and verification procedures; create project instructions when requested.
+disable-model-invocation: true
 ---
 
 # Codebase Onboarding

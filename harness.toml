@@ -29,9 +29,11 @@ vendor_dirs = ["skills/synced"]
 # infrastructure is not installed here. The orchestrator, routing.toml, roles and
 # two-cli/routing references stay for the Codex target; the _mode reminders and
 # HANDOFF/RESULT templates are source-only (no target installs them). The delegate skill
-# was deleted from source on 2026-11-18.
+# was deleted from source on 2026-11-18. rules/agent-routing.md comes from the Claude-only
+# rendering without Codex/headless material (ADR-0028 D6); the shared source stays the
+# Codex copy, and test_agent_routing_split.py keeps the two in line.
 copy = [
-  ["content/rules/agent-routing.md",      "rules/agent-routing.md"],
+  ["content/rules/agent-routing.claude.md", "rules/agent-routing.md"],
   ["content/rules/autonomy-policy.md",    "rules/autonomy-policy.md"],
   ["content/skills",                      "skills"],
   ["content/agents",                      "agents"],
