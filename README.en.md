@@ -99,6 +99,19 @@ Risk and compute differ. Static profile validity, CLI capability and actual acco
 are separate evidence; unknown access stays unknown. Never silently fallback across vendors or billing methods. A subscription does
 not imply included API usage. codex_only (GPT-6.1 Sol xhigh) and hybrid stay selectable.
 
+### Fixed context: app vs CLI (ADR-0028 D7)
+
+Measured in this repo on 2026-12-02, the first call is 61–70K tokens in the terminal CLI (`claude -p`) and 99–102K in the
+desktop app's Code tab. The app adds about 30–35K tokens per call (built-in browser, session and task UI tools, app system
+prompt), about 10% of a long session. The harness does not change app or account settings. How the user runs it:
+
+- Long coding-only sessions run in the terminal CLI; the app is for work that needs the browser pane, artifacts, parallel
+  sessions or remote follow.
+- claude.ai connectors (Gmail, Calendar, Drive, Figma, Canva, Docs) stay off while coding and are switched on when needed
+  (Figma for UMG work, Docs to read documentation). In the CLI, toggle them per project with `/mcp` (stored in
+  `~/.claude.json`). Desktop-app local sessions ignore that, so connect or disconnect them at claude.ai (account-wide).
+- Check the effect with the first-call value from `py -3 token_report.py`.
+
 ## Optional dispatch and safety (Codex target only)
 
 This path is not part of the Claude 1-CLI install; only the Codex target installs it. The headless and

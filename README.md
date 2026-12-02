@@ -107,6 +107,17 @@ risk와 compute는 별개다. profile 형식 검증, 설치 CLI의 schema/capabi
 effort 이름을 추측 변환하거나 인증/모델 실패를 다른 vendor·API 과금으로 조용히 fallback하지 않는다.
 구독이 API 비용을 포함한다고 가정하지 않는다. `codex_only`(GPT-6.1 Sol xhigh)와 `hybrid`는 선택 가능한 호환 preset이다.
 
+### 앱과 CLI의 고정 context (ADR-0028 D7)
+
+2026-12-02 이 repo에서 측정한 첫 호출 크기는 terminal CLI(`claude -p`) 61–70K, desktop app Code 탭 99–102K다.
+앱은 매 호출 약 30–35K 토큰을 더한다(내장 browser, 세션·task UI tool, 앱 system prompt). 긴 세션에서는 비용의 약 10%다.
+harness는 앱·계정 설정을 바꾸지 않는다. 사용자 운영 방식:
+
+- 코드만 오래 다루는 세션은 terminal CLI로 하고, browser pane·artifact·병렬 세션·원격 따라보기가 필요할 때 앱을 쓴다.
+- claude.ai connector(Gmail, Calendar, Drive, Figma, Canva, Docs)는 코딩 중 기본으로 끄고 필요할 때만 켠다(UMG 작업의 Figma, 문서를 읽힐 때 Docs).
+  CLI는 `/mcp`에서 프로젝트별로 켜고 끈다(`~/.claude.json`에 저장). 앱 local 세션은 이 설정을 무시하므로 claude.ai에서 연결을 끊거나 다시 연결한다(계정 전체).
+- 변경 후 효과는 `py -3 token_report.py`의 first-call 값으로 확인한다.
+
 ## 선택적 headless dispatch (Codex target 전용)
 
 이 경로는 Claude 1-CLI 설치에 포함되지 않으며 Codex target에서만 설치된다. 위 표의 headless/challenge
