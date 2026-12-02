@@ -18,6 +18,14 @@ def _assistant(mid, ts, inp=0, write=0, read=0, out=0, model="claude-fable-5-2")
                   "cache_read_input_tokens": read, "output_tokens": out}}}
 
 
+def _tools(mid, ts, *calls, **usage):
+    """Assistant record whose content is tool_use blocks given as (id, name) pairs."""
+    rec = _assistant(mid, ts, **usage)
+    rec["message"]["content"] = [
+        {"type": "tool_use", "id": tid, "name": name, "input": {"content": SECRET}} for tid, name in calls]
+    return rec
+
+
 def _user(ts, text, **extra):
     rec = {"type": "user", "timestamp": ts, "message": {"role": "user", "content": text}}
     rec.update(extra)
@@ -119,6 +127,35 @@ class TokenReportTests(unittest.TestCase):
             self.assertEqual(code, 0, argv)
             self.assertNotIn(SECRET, buf.getvalue(), argv)
             self.assertTrue(buf.getvalue().strip(), argv)
+
+    def test_edits_count_edit_tools_once_per_tool_use_id(self):
+        self.assertEqual(tr.load_transcript(self.session).edits, 0)
+        path = self.root / "proj-e" / "e1.jsonl"
+        _write(path, [
+            _user("2026-12-01T00:00:00Z", "edit things"),
+            _tools("m1", "2026-12-01T00:00:01Z", ("t1", "Edit"), ("t2", "Bash"), write=10),
+            # the same line written twice: t1 must not count again
+            _tools("m1", "2026-12-01T00:00:01Z", ("t1", "Edit"), ("t2", "Bash"), write=10),
+            _tools("m2", "2026-12-01T00:00:02Z", ("t3", "Write"), ("t4", "NotebookEdit"), ("t5", "Read"), read=10),
+        ])
+        t = tr.load_transcript(path)
+        self.assertEqual(t.edits, 3)
+        self.assertEqual(len(t.calls), 2)
+        self.assertEqual(tr.session_stats(t, self.w, 60, None)["edits"], 3)
+
+    def test_edits_in_subagent_rows_and_session_summary(self):
+        run = self.root / "proj-a" / "s1" / "subagents" / "agent-x.jsonl"
+        _write(run, [_tools("a1", "2026-12-01T01:00:00Z", ("t1", "Edit"), ("t2", "Edit"), write=30)])
+        self.assertEqual(tr.report_subagents(self.root, self.w, None)[0]["edits"], 2)
+        busy = self.root / "proj-e" / "e2.jsonl"
+        _write(busy, [_tools("m1", "2026-12-01T00:00:01Z", *[(f"t{i}", "Edit") for i in range(20)], write=100)])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(tr.main(["--root", str(self.root)]), 0)
+        out = buf.getvalue()
+        self.assertIn("edits>=20: sessions=1 ", out)
+        self.assertIn("edits>=50: sessions=0 ", out)
+        self.assertNotIn(SECRET, out)
 
     def test_since_filter_and_empty_session(self):
         _write(self.root / "proj-b" / "empty.jsonl", [_user("2026-12-01T00:00:00Z", "no reply")])

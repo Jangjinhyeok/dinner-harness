@@ -13,6 +13,8 @@ numbers, timestamps, model ids, agent types and file names only — never messag
 content. Weighted figures use API list-price ratios relative to fresh input
 (cache read 0.1x, cache write 2x for the 1-hour TTL, output 5x by default); how
 subscription usage weighs them is not documented, so raw totals are printed too.
+``edits`` counts Edit/Write/NotebookEdit/MultiEdit tool calls by name, blocked
+attempts included; files changed through shell commands are not counted.
 """
 from __future__ import annotations
 
@@ -26,6 +28,8 @@ from pathlib import Path
 
 DEFAULT_ROOT = Path.home() / ".claude" / "projects"
 USAGE_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+EDIT_TOOLS = frozenset({"Edit", "Write", "NotebookEdit", "MultiEdit"})
+EDIT_BUCKETS = (20, 50, 100)
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,7 @@ class Transcript:
     calls: list[Call] = field(default_factory=list)
     prompts: list[str] = field(default_factory=list)
     compactions: int = 0
+    edits: int = 0  # file-edit tool calls, deduplicated by tool_use id
 
 
 def parse_ts(ts: str) -> datetime:
@@ -75,8 +80,9 @@ def _prompt_text(content) -> str:
 
 
 def load_transcript(path: Path) -> Transcript:
-    """Collect per-call usage (deduplicated by message id) and user prompt times."""
+    """Collect per-call usage (deduplicated by message id), edit-tool calls and user prompt times."""
     by_id: dict[str, Call] = {}
+    seen_tools: set[str] = set()
     order: list[str] = []
     out = Transcript()
     with open(path, encoding="utf-8", errors="replace") as fh:
@@ -92,6 +98,16 @@ def load_transcript(path: Path) -> Transcript:
                 out.compactions += 1
             msg = rec.get("message") if isinstance(rec.get("message"), dict) else {}
             if kind == "assistant":
+                content = msg.get("content")
+                for block in content if isinstance(content, list) else ():
+                    if not isinstance(block, dict) or block.get("type") != "tool_use":
+                        continue
+                    tool_id = block.get("id")
+                    if block.get("name") not in EDIT_TOOLS or tool_id in seen_tools:
+                        continue  # transcripts can repeat a line; count each call once
+                    if tool_id:
+                        seen_tools.add(tool_id)
+                    out.edits += 1
                 usage = msg.get("usage")
                 mid = msg.get("id")
                 if not isinstance(usage, dict) or not mid:
@@ -177,6 +193,7 @@ def session_stats(tr: Transcript, w: Weights, ttl_minutes: float, window: int | 
         "start": calls[0].ts, "end": calls[-1].ts,
         "models": sorted({c.model for c in calls if c.model}),
         "calls": len(calls), "prompts": len(tr.prompts), "compactions": tr.compactions,
+        "edits": tr.edits,
         "first_context": ctx[0], "median_context": int(statistics.median(ctx)),
         "peak_context": max(ctx), "peak_growth": max(ctx) - ctx[0],
         "raw": parts, "raw_input_side": sum(ctx),
@@ -246,7 +263,7 @@ def report_subagents(root: Path, w: Weights, since: str | None) -> list[dict]:
         rows.append({
             "project": run.parents[2].name, "run": run.stem, "agent_type": agent_type(run),
             "start": tr.calls[0].ts, "models": sorted({c.model for c in tr.calls if c.model}),
-            "calls": len(tr.calls), "first_context": tr.calls[0].context,
+            "calls": len(tr.calls), "edits": tr.edits, "first_context": tr.calls[0].context,
             "peak_context": max(c.context for c in tr.calls),
             "raw_input_side": sum(c.context for c in tr.calls),
             "weighted": round(sum(c.weighted(w) for c in tr.calls)),
@@ -255,10 +272,10 @@ def report_subagents(root: Path, w: Weights, since: str | None) -> list[dict]:
 
 
 def print_sessions(rows: list[dict], window: int | None) -> None:
-    print(f"{'start':16} {'project':32} {'calls':>5} {'prmt':>4} {'first':>7} {'median':>7} "
+    print(f"{'start':16} {'project':32} {'calls':>5} {'prmt':>4} {'edits':>5} {'first':>7} {'median':>7} "
           f"{'peak':>7} {'growth':>7} {'raw_in':>8} {'weight':>8} {'carry%':>6} {'idle':>4} {'idle_av':>8} model")
     for r in rows:
-        print(f"{r['start'][:16]:16} {r['project'][-32:]:32} {r['calls']:5d} {r['prompts']:4d} "
+        print(f"{r['start'][:16]:16} {r['project'][-32:]:32} {r['calls']:5d} {r['prompts']:4d} {r['edits']:5d} "
               f"{_k(r['first_context']):>7} {_k(r['median_context']):>7} {_k(r['peak_context']):>7} "
               f"{_k(r['peak_growth']):>7} {_k(r['raw_input_side']):>8} {_k(r['weighted']):>8} "
               f"{r['carried_over_upper_bound']['share_raw'] * 100:5.0f}% {len(r['idle_gaps']):4d} "
@@ -277,13 +294,21 @@ def print_sessions(rows: list[dict], window: int | None) -> None:
           f"({idle_w / total_w * 100 if total_w else 0:.1f}%)  "
           f"sessions with idle gaps={sum(1 for r in rows if r['idle_gaps'])}  "
           f"compactions={sum(r['compactions'] for r in rows)}")
+    # Whole-session cost of sessions that edit a lot; not the cost caused by the edits.
+    for floor in EDIT_BUCKETS:
+        hit = [r for r in rows if r["edits"] >= floor]
+        hit_w = sum(r["weighted"] for r in hit)
+        print(f"edits>={floor}: sessions={len(hit)}  weighted={_k(hit_w)} "
+              f"({hit_w / total_w * 100 if total_w else 0:.0f}%)  "
+              f"peak p50={_k(_pct([r['peak_context'] for r in hit], .5)) if hit else '-'}")
     if window:
         above = [r for r in rows if r["peak_context"] > window]
         print(f"sessions peaking above window {_k(window)}: {len(above)}")
 
 
 def print_detail(s: dict) -> None:
-    print(f"calls={s['calls']} prompts={s['prompts']} compactions={s['compactions']} models={','.join(s['models'])}")
+    print(f"calls={s['calls']} prompts={s['prompts']} edits={s['edits']} compactions={s['compactions']} "
+          f"models={','.join(s['models'])}")
     print(f"context first={_k(s['first_context'])} median={_k(s['median_context'])} "
           f"peak={_k(s['peak_context'])} growth={_k(s['peak_growth'])}")
     raw = s["raw"]
@@ -305,9 +330,11 @@ def print_detail(s: dict) -> None:
 
 
 def print_subagents(rows: list[dict]) -> None:
-    print(f"{'start':16} {'agent_type':22} {'calls':>5} {'first':>7} {'peak':>7} {'raw_in':>8} {'weight':>8} model")
+    print(f"{'start':16} {'agent_type':22} {'calls':>5} {'edits':>5} {'first':>7} {'peak':>7} "
+          f"{'raw_in':>8} {'weight':>8} model")
     for r in rows:
-        print(f"{r['start'][:16]:16} {r['agent_type'][:22]:22} {r['calls']:5d} {_k(r['first_context']):>7} "
+        print(f"{r['start'][:16]:16} {r['agent_type'][:22]:22} {r['calls']:5d} {r['edits']:5d} "
+              f"{_k(r['first_context']):>7} "
               f"{_k(r['peak_context']):>7} {_k(r['raw_input_side']):>8} {_k(r['weighted']):>8} "
               f"{','.join(m.replace('claude-', '') for m in r['models'])}")
 
