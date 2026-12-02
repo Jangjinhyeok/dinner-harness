@@ -18,15 +18,16 @@
 │   ├── search-first/          # generic (think-before-coding, simplicity-first 등 다수)
 │   ├── verification-loop/
 │   ├── ue-umg-review/         # 본인 자작 (구 _personal/ — 2026-06-10 직하 이동, 나머지 둘은 중복 삭제)
-│   └── harness-review/        # 본인 자작 (2026-06-16 — harness 구조 정합 리뷰, propose+apply)
+│   └── harness-review/        # 본인 자작 (2026-06-16 — harness 구조 정합 리뷰, `/harness-review` 직접 호출 전용)
 ├── hooks/                     # PreToolUse(secret_scan, shell_guard, scope_check, suggest_compact) + PostToolUse·PostToolUseFailure(learning_log) + UserPromptSubmit(route_nudge, context_nudge) + statusline/(context_status, 선택)
 │   ├── launchers/             # 인자 없는 절대경로 BAT wrapper
 │   ├── handlers/              # Python 핸들러 (secret_scan·shell_guard·scope_check·suggest_compact·learning_log·route_nudge·context_nudge)
-│   ├── lib/                   # fail-open / timeout 공통 wrapper
+│   ├── lib/                   # fail-open / timeout 공통 wrapper(common.py), transcript usage 읽기(context_usage.py)
+│   ├── statusline/            # context_status.py — 선택형 status line (statusLine에 직접 연결)
 │   ├── rules/                 # 패턴·스코프 룰셋 JSON
 │   └── logs/                  # JSON-lines 로그 (동기화·git 제외). repo의 hooks/tests/는 설치 제외
 ├── rules/                     # auto-load 영역 (paths 없으면 매 세션 로드)
-│   ├── agent-routing.md       # 위임 판단 규칙 (always-on)
+│   ├── agent-routing.md       # 위임 판단 규칙 (always-on, Codex·headless 내용을 뺀 Claude용 렌더링 — ADR-0028 D6)
 │   └── autonomy-policy.md     # Risk LOW/HIGH와 수용 경계 (always-on)
 ├── templates/                 # 프로젝트로 복사하는 템플릿 (agent·skill이 참조하는 컨벤션)
 │   ├── AGENTS.md              # project-root용 self-contained 에이전트 지침 템플릿 (CLAUDE.md에 의존하지 않음)
@@ -52,20 +53,20 @@
 | 방식 | 누가 | 설명 |
 |---|---|---|
 | ① 항상 자동 로드 | `CLAUDE.md`, `rules/` 중 `paths` 없는 파일 | 매 세션 시작 시 context에 박힘 |
-| ② 명시 호출 | `skills/`, `agents/` | `/명령` · Task 위임으로 직접 부름 |
-| ③ 도구 호출·프롬프트 제출 시 자동 발화 | `hooks/` | hook별 matcher에 따라 자동 검사: secret_scan은 Edit/Write/NotebookEdit/Bash/PowerShell, shell_guard는 Bash/PowerShell, scope_check은 Edit/Write/NotebookEdit, learning_log은 Bash/PowerShell, route_nudge는 프롬프트 제출 |
+| ② 명시 호출 | `skills/`, `agents/` | `/명령` · Task 위임으로 직접 부름 (skill 9개는 `/이름`으로만 — 아래) |
+| ③ 도구 호출·프롬프트 제출 시 자동 발화 | `hooks/` | hook별 matcher에 따라 자동 검사: secret_scan은 Edit/Write/NotebookEdit/Bash/PowerShell, shell_guard는 Bash/PowerShell, scope_check은 Edit/Write/NotebookEdit, suggest_compact은 Edit/Write, learning_log은 Bash/PowerShell(성공·실패), route_nudge·context_nudge는 프롬프트 제출 |
 
 > **핵심 — `rules/`는 auto-load 영역이다.** `paths` 필드가 없으면 매 세션 무조건 로드, `paths: [글로브]`면 매칭 시에만 로드된다 (`paths: []` 빈 배열은 미정의 동작이라 의존 금지). 따라서 "매 세션 로드하지 않는 lookup-only 참고자료"는 `rules/` **밖**에 둬야 한다 — ECC 카탈로그를 `ecc-reference/`로 옮긴 이유다 (필요할 때만 Read).
 
 **② 명시 호출 심화:**
-- **skills** — `/이름`으로 직접 부르거나, description의 트리거 문구를 모델이 인식하면 자동 발동. SKILL.md 본문은 호출 시점에만 context로 들어온다 (평소엔 이름·description만 인덱스). heavy-read 분석 skill `perf-profile`은 frontmatter `context: fork`로 별도 subagent context(`performance-analyst`, agent 모델 설정 그대로)에서 실행돼 대량 파일 읽기가 메인 context를 오염시키지 않는다. `scope-check`는 대화 속 원래 요청을 baseline으로 써야 해서 2026-11-18부터 fork 없이 inline으로 실행한다.
-- **agents** — Task 도구로 별도 context 세션에 위임 → 결과만 회수해 메인 context를 아낀다. 독립 작업은 병렬 호출. 코드 작성 agent는 frontmatter `skills:`로 메타 원칙(`simplicity-first`·`surgical-changes`)을 시작 시점에 preload해, trigger 인식 의존 없이 항상 적재되도록 보장한다.
+- **skills** — `/이름`으로 직접 부르거나, description의 트리거 문구를 모델이 인식하면 자동 발동. SKILL.md 본문은 호출 시점에만 context로 들어온다 (평소엔 이름·description만 인덱스). 단 `arch-review`·`changelog`·`cli-update`·`codebase-onboarding`·`eval-harness`·`harness-review`·`hotfix`·`tech-debt`·`walkthrough` 9개는 frontmatter `disable-model-invocation: true`라 description도 context에 없고 모델이 자동 발동하거나 agent가 preload할 수 없으며, 사용자가 `/이름`으로만 실행한다(ADR-0028 D6, repo의 `test_hidden_skills.py`가 agent preload·`route_nudge` 안내와 겹치지 않는지 검사). heavy-read 분석 skill `perf-profile`은 frontmatter `context: fork`로 별도 subagent context(`performance-analyst`, agent 모델 설정 그대로)에서 실행돼 대량 파일 읽기가 메인 context를 오염시키지 않는다. `scope-check`는 대화 속 원래 요청을 baseline으로 써야 해서 2026-11-18부터 fork 없이 inline으로 실행한다.
+- **agents** — Task 도구로 별도 context 세션에 위임 → 결과만 회수해 메인 context를 아낀다. 독립 작업은 병렬 호출. 코드 작성 agent는 frontmatter `skills:`로 메타 원칙(`simplicity-first`·`surgical-changes`, `cpp-build-resolver`를 뺀 7개는 `search-first`도, `performance-analyst`는 `perf-profile`도)을 시작 시점에 preload해, trigger 인식 의존 없이 항상 적재되도록 보장한다.
 
 **매일 관점**: 평소엔 ①(CLAUDE.md·rules)과 ③(hooks)만 백그라운드로 돈다. ②는 필요할 때만 등장한다. 가벼운 질문은 일반 모드(필요하면 Plan Mode read-only)로 충분하다.
 
-## hooks (PreToolUse + PostToolUse + UserPromptSubmit 안전망)
+## hooks (PreToolUse + PostToolUse·PostToolUseFailure + UserPromptSubmit 안전망)
 
-`hooks/`는 Claude Code가 도구 실행 직전(PreToolUse)·직후(PostToolUse) 및 프롬프트 제출 시(UserPromptSubmit)에 끼어드는 자작 안전망이다. 현재 차단형 hook 셋(`secret_scan`, `shell_guard`, `scope_check`)과 advisory-only hook 넷(`suggest_compact`, `learning_log`, `route_nudge`, `context_nudge`)이 있다. Builder-first 전용 `builder_guard`는 ADR-0023으로 폐기되었다.
+`hooks/`는 Claude Code가 도구 실행 직전(PreToolUse)·직후(PostToolUse/PostToolUseFailure) 및 프롬프트 제출 시(UserPromptSubmit)에 끼어드는 자작 안전망이다. 현재 차단형 hook 셋(`secret_scan`, `shell_guard`, `scope_check`)과 advisory-only hook 넷(`suggest_compact`, `learning_log`, `route_nudge`, `context_nudge`)이 있다. Builder-first 전용 `builder_guard`는 ADR-0023으로 폐기되었다.
 
 ADR-0001~0005는 이 repo(dinner-harness) 이전 dinner-claude 시절 문서로, 여기엔
 없다 — 배경은 docs/architecture/ADR-0006-option-a.md의 Context 절 참조.
@@ -74,11 +75,11 @@ ADR-0001~0005는 이 repo(dinner-harness) 이전 dinner-claude 시절 문서로,
 |---|---|---|---|
 | `secret_scan` | Pre · Edit·Write·NotebookEdit·Bash·PowerShell | 입력에서 AWS key·GitHub PAT·`.env`/`.credentials` 류 시크릿·민감 파일경로를 regex로 검출 | ADR-0001 |
 | `shell_guard` | Pre · Bash·PowerShell | 파괴 셸 명령(재귀 삭제 등)·git hook 우회(`--no-verify`, `core.hooksPath` 등)를 내장 lexer·규칙으로 검출. enforce | ADR-0024 |
-| `scope_check` | Pre · Edit·Write·NotebookEdit | cycle 스코프 밖 파일 수정 차단. always-block(보호 인프라 파일 블랙리스트) + scope codeblock(HANDOFF.md 화이트리스트) 2 layer | ADR-0005 |
+| `scope_check` | Pre · Edit·Write·NotebookEdit | cycle 스코프 밖 파일 수정 차단. always-block(보호 인프라 파일 블랙리스트) + scope codeblock(HANDOFF.md 화이트리스트) 2 layer. 이 1-CLI 설치에는 HANDOFF가 없어 scope layer는 항상 통과하고 always-block만 동작 | ADR-0005 |
 | `suggest_compact` | Pre · Edit·Write | Edit·Write 누적(기본 50회, `COMPACT_THRESHOLD`) 시 `systemMessage`로 사용자에게 `/compact` 제안. 룰셋·차단 없음, 항상 exit 0 (advisory) | strategic-compact skill (ECC), 2026-06-01 |
 | `learning_log` | Post·PostFailure · Bash·PowerShell | Bash/PowerShell 출력의 강한 실패 신호(컴파일/링크/빌드 에러 등)만 포착 → `learning_log.log`. `learnings-review` skill이 반복 항목을 CLAUDE.md로 승격. 차단 없음, 항상 exit 0 (advisory) | ADR-0004 / gap #4, 2026-06-01 |
-| `route_nudge` | UserPromptSubmit | 구현 의도마다 inline 기본 실행 route(ADR-0023)와 `[risk]`(첫 수정 전 Risk 보고)·`[language]`(한국어 고정) 지시를 한국어로 context에 주입하고, UE 도메인 신호에는 focused reference consult 권고도 덧붙임. 차단·직접 dispatch 없음(항상 exit 0) | 2026-06-16, 2026-08-07 auto-route protocol, 2026-11-17 한국어화 |
-| `context_nudge` | UserPromptSubmit | 세션 시작 대비 컨텍스트 증가량이 `CONTEXT_NUDGE_SOFT`(기본 120K)를 넘으면 "앞 작업과 무관하면 `/clear`·새 세션을 권하고 요청은 그대로 처리" 한 줄을 주입, `CONTEXT_NUDGE_HARD`(기본 150K) 이상이면 `/compact` 권유를 덧붙임. transcript는 끝에서부터 제한된 크기만 읽음. 차단 없음(항상 exit 0) | ADR-0028 D2c, 2026-12-02 |
+| `route_nudge` | UserPromptSubmit | 구현 의도마다 inline 기본 실행 route(ADR-0023)와 `[risk]`(첫 수정 전 Risk 보고)·`[language]`(한국어 고정) 지시를 한국어로 context에 주입하고, cwd가 UE repo(`*.uproject` 또는 `Source/*/*.Build.cs`)이면서 UE 도메인 신호가 있으면 focused reference consult 권고도 덧붙임. 차단·직접 dispatch 없음(항상 exit 0) | 2026-06-16, 2026-08-07 auto-route protocol, 2026-11-17 한국어화 |
+| `context_nudge` | UserPromptSubmit | 세션 첫 호출 대비 컨텍스트 증가량이 `CONTEXT_NUDGE_SOFT`(기본 120K) 이상이면 "앞 작업과 무관하면 `/clear`·새 세션을 권하고 요청은 그대로 처리" 한 줄을 주입, `CONTEXT_NUDGE_HARD`(기본 150K) 이상이면 `/compact` 권유를 덧붙임. transcript는 끝에서부터 제한된 크기만 읽음. 차단 없음(항상 exit 0) | ADR-0028 D2c, 2026-12-02 |
 
 공통 인프라: `settings.json` → 인자 없는 절대경로 BAT(`launchers/`) → `py -3` 핸들러(`handlers/`) → `lib/common.py`의 `run_handler` fail-open wrapper(200ms timeout, 예외 전건 catch, exit 0 기본). 정책 차단만 exit 2. 인자 없는 BAT 절대경로 패턴은 Claude Code Windows 빌드의 hook command argument escaping 결함 회피책이다.
 
@@ -87,6 +88,8 @@ ADR-0001~0005는 이 repo(dinner-harness) 이전 dinner-claude 시절 문서로,
 `suggest_compact`는 위 세 차단형과 달리 룰셋·모드·차단이 없는 advisory-only hook이다 — Edit·Write 호출이 누적되면 stdout의 JSON `systemMessage`로 `/compact`를 제안만 하고 항상 exit 0이다. 핸들러·런처(`hooks/handlers/suggest_compact.py`·`hooks/launchers/suggest_compact.cmd`)가 배치됐고 `settings.json.template`·로컬 `settings.json`(`PreToolUse`) 양쪽에 등록 완료다(새 머신은 template로 자동 적용). `settings.json`은 scope_check always-block 대상이라, 활성화는 본인이 직접 hand-edit하거나(에디터로 직접 수정 시 hook이 발화하지 않음) off ceremony(`CLAUDE_SCOPE_WHITELIST_MODE=off` 새 세션)로 추가했다 — 추가 즉시 hot-reload된다. (출처: `strategic-compact` skill의 stderr-only 로직을 `run_handler` fail-open 계약으로 포팅. 결정 이력은 `hooks/README.md` 참조.)
 
 `learning_log`은 첫 **PostToolUse** hook이다(예약돼 있던 ADR-0004 활성화 — gap #4). Bash/PowerShell 호출 직후 출력에서 강한 실패 신호만 골라 `learning_log.log`에 포착하고, `learnings-review` skill이 반복 항목을 CLAUDE.md 규칙/메모리로 **승격**한다(포착≠학습). advisory(항상 exit 0). off-ceremony로 `hooks/handlers/`·`hooks/launchers/`에 설치 + 로컬 `settings.json`의 `PostToolUse`에 등록 완료(2026-06-01). 새 머신은 `settings.json.template`의 `PostToolUse`로 자동 적용된다. 2026-10-11부터 exit≠0 명령이 발화시키는 `PostToolUseFailure`(출력은 `error` 필드)에도 같은 런처를 등록한다 — 그 전에는 실제 실패 대부분이 포착되지 않았다.
+
+**컨텍스트 크기 관리 (ADR-0028 D2).** `settings.json`의 `env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = 300000`(template 소유)으로 auto-compaction이 기본 400K 대신 약 267K에서 일어난다. 이 env는 `/autocompact`·`autoCompactWindow`보다 우선해 모든 세션·모델에 적용되며, 200K context 모델에서는 모델 기본값 근처에서 compaction된다. `context_nudge`(D2c)는 그 전에 `/clear`·`/compact`를 권하고, `hooks/statusline/context_status.py`(D2a)는 컨텍스트 크기와 cache 만료 표시를 보여 주는 선택형 status line이다. `statusLine`은 사용자 소유 키라 template이 쓰지 않으며, 연결 방법은 `hooks/README.md` 참조.
 
 상세 발화 흐름·운영 모드·ceremony·패턴 추가법은 `hooks/README.md` 참조.
 
@@ -103,7 +106,7 @@ MCP는 위 "작동 방식"의 3가지(①자동 로드 ②명시 호출 ③hook)
 
 **사용**: 등록되면 해당 서버의 tool이 세션에 자동 노출되고, 자연어 요청 시 Claude가 호출한다. stdio 서버는 Claude Code가 세션 시작 시 직접 spawn하므로 별도 실행이 필요 없다(원격 HTTP 서버는 독립 실행 + URL 연결). `.mcp.json`은 **세션 시작 시점에 한 번** 읽히므로, 추가·수정 후엔 세션 재시작이 필요하다.
 
-> ⚠️ **MCP는 hooks 안전망 밖이다.** `secret_scan`은 Edit/Write/NotebookEdit/Bash/PowerShell, `scope_check`은 structured edit payload(Edit/Write/NotebookEdit; Codex에서는 apply_patch)만 가로채므로 MCP가 에디터를 조작하거나 외부에 쓰는 동작은 검사되지 않는다. `scope_check`이 shell write를 다루지 않는 것은 의도된 workflow-guard 경계이며 containment는 sandbox가 맡는다. write 계열 MCP tool은 테스트 브랜치/사본에서 먼저 검증한다 (CLAUDE.md §5). 엔진 MCP만의 이야기가 아니다: 파일 쓰기·프로세스 실행 tool을 제공하는 범용 MCP 서버를 연결하면 그 tool은 `secret_scan`·`scope_check` always-block·`shell_guard`를 모두 거치지 않고 `Read(...)` deny도 받지 않는다. 막으려면 `settings.json`의 `permissions.deny`/`ask`에 `mcp__<server>__<tool>` 규칙을 직접 넣는다(template은 넣지 않는다).
+> ⚠️ **MCP는 hooks 안전망 밖이다.** `secret_scan`은 Edit/Write/NotebookEdit/Bash/PowerShell, `scope_check`은 structured edit payload(Edit/Write/NotebookEdit; Codex에서는 apply_patch)만 가로채므로 MCP가 에디터를 조작하거나 외부에 쓰는 동작은 검사되지 않는다. `scope_check`이 shell write를 다루지 않는 것은 의도된 workflow-guard 경계이며 containment는 sandbox가 맡는다. write 계열 MCP tool은 테스트 브랜치/사본에서 먼저 검증한다 (`rules/agent-routing.md`의 Engine MCP 문단). 엔진 MCP만의 이야기가 아니다: 파일 쓰기·프로세스 실행 tool을 제공하는 범용 MCP 서버를 연결하면 그 tool은 `secret_scan`·`scope_check` always-block·`shell_guard`를 모두 거치지 않고 `Read(...)` deny도 받지 않는다. 막으려면 `settings.json`의 `permissions.deny`/`ask`에 `mcp__<server>__<tool>` 규칙을 직접 넣는다(template은 넣지 않는다).
 
 **runtime 인지**: 위 셋업/템플릿은 auto-load 밖이라, 엔진 MCP의 존재를 세션 중 에이전트가 인지하려면 always-on 진입점이 필요하다. `rules/agent-routing.md` 끝의 "Engine MCP" 문단이 그 역할이다 — 허용된 scope 안에서만 쓰고, live asset 변경은 사본 등 검증 가능한 환경에서 다루며, MCP availability를 추측하지 않는다.
 
@@ -172,13 +175,17 @@ Two-CLI workflow 인프라(`roles/`, `rules/_mode/`, HANDOFF/RESULT)는 이 1-CL
 | Engine specialist agents | `agents/_ue/*`, `agents/_unity/*` (허브 2개) + `docs/specialists/*` (leaf 참조 문서 8개) | 모델이 현행 버전 UE5/Unity API를 hallucination 없이 신뢰성 있게 모름 | base 모델이 타깃 엔진 버전 API를 안정적으로 정확히 다룸 → 허브만 남기고 하위 specialist 축소. **2026-07-02 1단계 실행됨** — 양 머신 conformance 감사(leaf 실사용 6주 1세션)로 leaf 8개를 agent→참조 문서로 강등, 허브가 Read로 소비. 다음 신호: consult가 선택 사항인 현재도 허브 자체가 계속 미사용이면 허브 축소 검토 |
 | Domain agents | `agents/_gamedev/*`, `agents/_core/*` | 멀티도메인 대형 작업이 단일 context를 오염시킴 (token economy·역할 분리) | 단일 context가 대형 다영역 작업을 오염 없이 처리 → Task 위임 라우팅 축소; 도메인 매칭 작업에서 agent 위임이 계속 0이면 라우팅 규칙 축소 검토 |
 | Orchestration rules | `rules/agent-routing.md` | 모델이 적합한 specialist topology를 자동 선택 못 함 | 모델이 최적 sub-agent 조합을 self-route → 라우팅 규칙 축소 |
-| hooks (enforcement) | `secret_scan`, `shell_guard`, `scope_check`, `suggest_compact`, `learning_log`, `route_nudge`, `context_nudge` | 결정론적 안전망을 모델이 self-guarantee 못 함 | 부품별 개별 판정: 모델이 시크릿을 절대 방출 안 함→`secret_scan`, 파괴 명령·hook 우회를 절대 시도 안 함→`shell_guard`, 범위를 절대 안 벗어남→`scope_check`, auto-compaction 신뢰→`suggest_compact`, 학습을 self-persist→`learning_log`, 적합 specialist를 self-route→`route_nudge`. (단 `scope_check`는 always-block layer 가치가 모델 개선과 무관하므로 dryrun 영구 유지 — 위 "hooks" 절 참조) |
+| hooks (enforcement) | `secret_scan`, `shell_guard`, `scope_check`, `suggest_compact`, `learning_log`, `route_nudge`, `context_nudge` | 결정론적 안전망을 모델이 self-guarantee 못 함 | 부품별 개별 판정: 모델이 시크릿을 절대 방출 안 함→`secret_scan`, 파괴 명령·hook 우회를 절대 시도 안 함→`shell_guard`, 범위를 절대 안 벗어남→`scope_check`, auto-compaction 신뢰→`suggest_compact`, 학습을 self-persist→`learning_log`, 적합 specialist를 self-route→`route_nudge`, 무관한 작업 전환 시 스스로 `/clear`·`/compact`를 권하거나 컨텍스트 비용이 문제가 안 됨→`context_nudge`. (단 `scope_check`는 always-block layer 가치가 모델 개선과 무관하므로 dryrun 영구 유지 — 위 "hooks" 절 참조) |
 
 ### 주요 변경 이력
 
 세부 변경은 git log에 있다. 아래는 milestone 수준 요약이다.
 
+**2026-12-02 — 토큰·컨텍스트 절약 (ADR-0028).** `token_report.py`로 실제 사용량을 측정하고(D0), 컨텍스트 증가 알림 hook `context_nudge`·auto-compact window 300000·선택형 status line을 추가했다(D1·D2). `check.py`가 main model/effort를 정보로 보여 주고(D3), `rules/agent-routing.md`에 큰 일회성 입력 처리 기준을 넣었다(D4). always-loaded 텍스트를 줄이려고 `rules/agent-routing.md`를 Claude용 렌더링으로 바꾸고 명시 호출 skill 9개에 `disable-model-invocation`을 붙였다(D6). 앱·CLI 고정 context와 connector 운영은 repo README에 기록했다(D7). 범용 `implementer` agent는 harness repo에서만 시범 중이며 설치되지 않는다(D5).
+
 **2026-10-11 — Claude-only 1-CLI 전환 (ADR-0023).** 기본 실행을 Claude inline으로 바꾸고 `builder_guard`·direct-edit launcher를 폐기했다. 이어서 Two-CLI 요소(orchestrator·routing.toml·roles·`_mode`·HANDOFF/RESULT 템플릿·`delegate`)를 Claude 설치에서 제외했다 — 일몰 표에 있던 Two-CLI 행의 제거 신호("한 세션이 설계+구현 전체를 보유 → 모드 분리 해제")를 적용한 것이다.
+
+> 아래 2026-10-11 이전 항목은 당시 Two-CLI(HANDOFF·`ROLE_*`·필수 consult) 기준의 기록이며, 현재 정책은 ADR-0022/0023의 inline 기본과 선택적 consult다(`rules/autonomy-policy.md`).
 
 **2026-08-11 — 엔진 허브 consult를 HANDOFF 전 필수 단계로 승격.** parent 32세션 + subagent 8세션(2026-06-16~08-11)의 전체 transcript 스크립트 감사에서 엔진 신호 13세션 중 허브 호출 0회, 라우터 skill 호출 0회가 측정됐다. 그러나 GAS 설계 질문을 문서 위치 힌트 없이 던진 live probe에서는 첫 번째이자 유일한 tool call이 install root의 `ue-gas.md` Read여서 배선은 정상이었다. 원인은 도달 불가가 아니라 Builder-first 경로 앞에 놓인 "선택 단계" 포지셔닝으로 판정했다. 따라서 엔진 신호 구현은 HANDOFF 작성 전에 vendor-aware 허브 consult를 1회 수행하고 그 산출을 HANDOFF에 반영하게 했다. 다음 감사 지표는 엔진 신호 세션당 허브 호출률이며, 필수 규칙 하에서도 0이면 일몰한다. (출처: `docs/architecture/ADR-0010-engine-hub-required-before-handoff.md`.)
 
@@ -188,7 +195,7 @@ Two-CLI workflow 인프라(`roles/`, `rules/_mode/`, HANDOFF/RESULT)는 이 1-CL
 
 **2026-07-02 — 양 머신 conformance 감사 → leaf specialist 축소.** 홈(88세션)+사무실(50세션, 실사용 머신) transcript를 결정적 스크립트로 교차 감사한 결과: ① 엔진 leaf specialist 위임이 6주간 **양 머신 합산 1세션**(사무실 0/37 엔진 세션 — LLM 마이닝의 "14세션" 집계는 오류로 판명, 스크립트 재검증 필수 교훈), ② Two-CLI manual dual-session은 사무실 엔진 세션의 57%가 역할 선언하는 **주 인터랙션 패턴**으로 actuated, ③ 괴리의 실체는 "specialist 미사용"이 아니라 "무거운 구현의 architect-lane 인라인 누수"(31파일 세션 무리뷰 사례). 조치: leaf 8개(`ue-*` 4 + `unity-*` 4)를 agent → `docs/specialists/` 참조 문서로 강등(허브 2개 유지, 허브가 Read로 소비; 도메인 지식 보존·위임 제거), 라우터 skill(`/umg` 등 4개)은 허브+포커스 문서로 재바인딩, `CLAUDE.md §6`에 Two-CLI 이행 인정 조항(Builder 산출물=Architect RESULT 검토, 단 비-Two-CLI 4파일+ 인라인 세션은 리뷰 필수) 추가. agents 21→13. advisory hook 순응(포착→승격 0, nudge→위임 0)은 별도 트랙 — learnings-review 첫 가동으로 승격 루프 복구, route_nudge 재조준(nudge 목표를 leaf 위임 → architect 모드+dispatch 방향으로) 및 secret_scan `CLAUDE_SECRET_SCAN_MODE=enforce` template 반영(hooks/README의 "enforce 운영 중" 서술과 실제의 불일치 해소)도 같은 날 수동 완료. (출처: `/harness-review` conformance ×2 — cross-machine 원칙 첫 실전 적용.)
 
-**2026-06-17 (후속) — harness-review 정합 수정.** cross-vendor 커밋(c5bb5b0) 직후 남은 문서/배선 drift를 `harness-review`(wiring 렌즈)로 점검·교정했다. ① 루트 README(KO/EN)의 "Two-CLI roles 드롭" stale claim 정정 — roles는 `AGENTS.md §7`로 cross-vendor curate되고 `_mode`만 drop(드롭 7 skill = routing 5 + harness 2로 정밀화). ② `harness.toml` `exclude_dir_names`에 `tests` 추가 — `hooks/tests/`가 `~/.claude` 런타임에 설치되던 것 차단(`lib/`는 런타임 import라 유지). ③ `codebase-onboarding`의 `~/.claude/templates/` 하드코딩을 tool-neutral화(Codex 경로 정합). ④ `perf-profile`을 `performance-analyst`의 `skills:` preload에 추가 — 직접 Task 호출 시에도 구조화 프로파일링 워크플로가 적재되도록(skill↔agent drift 표면 제거; 메타원칙 preload 정책은 line 199 그대로 — read-only agent 제외 유지). ⑤ `curation.toml` re-bless(CLAUDE.md 변경이 §2 cross-vendor 서브섹션뿐임을 git 확인 후). adapter/install.py 무변경. (출처: `/harness-review` — Explore 3-fan-out 진단 + 직접 교차검증.)
+**2026-06-17 (후속) — harness-review 정합 수정.** cross-vendor 커밋(c5bb5b0) 직후 남은 문서/배선 drift를 `harness-review`(wiring 렌즈)로 점검·교정했다. ① 루트 README(KO/EN)의 "Two-CLI roles 드롭" stale claim 정정 — roles는 `AGENTS.md §7`로 cross-vendor curate되고 `_mode`만 drop(드롭 7 skill = routing 5 + harness 2로 정밀화). ② `harness.toml` `exclude_dir_names`에 `tests` 추가 — `hooks/tests/`가 `~/.claude` 런타임에 설치되던 것 차단(`lib/`는 런타임 import라 유지). ③ `codebase-onboarding`의 `~/.claude/templates/` 하드코딩을 tool-neutral화(Codex 경로 정합). ④ `perf-profile`을 `performance-analyst`의 `skills:` preload에 추가 — 직접 Task 호출 시에도 구조화 프로파일링 워크플로가 적재되도록(skill↔agent drift 표면 제거; 메타원칙 preload 정책은 아래 2026-06-01 (후속) 항목 그대로 — read-only agent 제외 유지). ⑤ `curation.toml` re-bless(CLAUDE.md 변경이 §2 cross-vendor 서브섹션뿐임을 git 확인 후). adapter/install.py 무변경. (출처: `/harness-review` — Explore 3-fan-out 진단 + 직접 교차검증.)
 
 **2026-06-17 — Two-CLI cross-vendor 양방향化.** 기존 Two-CLI(Architect/Builder)가 Claude 단일 vendor 전제였고 Codex 타깃엔 drop돼 있던 걸, vendor-mixed 양방향으로 정식화했다 — Codex/Claude 어느 쪽이든 어느 역할이든(예: Codex=Architect, Claude=Builder, 또는 역방향). 통신 버스는 그대로 파일(HANDOFF/RESULT/INPUT, 프로젝트 루트)이라 런타임 IPC/MCP 불필요. 변경: `CLAUDE.md §2`에 'Cross-vendor 역할 분담' 서브섹션, `ROLE_ARCHITECT.md`의 `Task` 도구 제약을 vendor-neutral화(+ self-contained HANDOFF 주의), `ROLE_BUILDER.md` canonical-source 노트, Codex `AGENTS.md §7`에 양 역할 프로토콜 curate(Codex엔 paths-매칭 auto-inject가 없어 모드 명시 선언으로 진입 — `rules/_mode/`만 여전히 dropped). adapter/install.py/harness.toml 무변경. 회계는 `CODEX-COVERAGE.md` D1·D6 갱신. 멀티에이전트 협업 '축 B' 중 human-orchestrated·file-mediated 차원으로, 현업 다수 패턴이며 hooks 안전망 안. (출처: 사용자 요청 — AI agent 간 협업을 harness에 적용.)
 
@@ -208,7 +215,7 @@ Two-CLI workflow 인프라(`roles/`, `rules/_mode/`, HANDOFF/RESULT)는 이 1-CL
 
 **2026-06-01 (후속) — skill 활성화 메커니즘 강화 (preload + fork 격리).** Claude Code의 두 메커니즘(`skills:` frontmatter preload, skill `context: fork`)을 검증한 뒤 채택해, 원칙 적재와 컨텍스트 격리를 강화했다. (출처: "A mental model for Claude Code skills, subagents, and plugins" — Dean Blank 검토 → 실재·syntax 검증된 둘만 선별 채택. 커밋 `0025716`·`ef5cbec`, dinner-claude repo 시절 commit.)
 
-- **메타 원칙 preload** — 코드 작성 agent 17개(`_core` 2·`_gamedev` 5·`_ue` 5·`_unity` 5)에 `skills: [simplicity-first, surgical-changes]` 추가. §1.2·§1.3 원칙을 auto-trigger 인식 의존이 아닌 **시작 시점 보장**으로 전환. reviewer/architect/planner는 코드 작성 권한이 없어 제외, `search-first`는 자체적으로 research subagent를 spawn(1-level nesting 충돌)하므로 제외.
+- **메타 원칙 preload** — 코드 작성 agent 17개(`_core` 2·`_gamedev` 5·`_ue` 5·`_unity` 5)에 `skills: [simplicity-first, surgical-changes]` 추가. §1.2·§1.3 원칙을 auto-trigger 인식 의존이 아닌 **시작 시점 보장**으로 전환. reviewer/architect/planner는 코드 작성 권한이 없어 제외, `search-first`는 자체적으로 research subagent를 spawn(1-level nesting 충돌)하므로 제외(당시 기준 — 현재는 `cpp-build-resolver`를 뺀 코드 작성 agent 7개가 `search-first`도 preload한다).
 - **분석 skill fork 격리** — `scope-check`→`context: fork`+`agent: Explore`(CLAUDE.md 불필요한 read-only), `perf-profile`→`context: fork`(기존 `agent: performance-analyst` 유지 — CLAUDE.md §4 frame-budget 컨텍스트 보존). heavy-read가 메인 세션 context를 오염시키지 않게 분리.
 
 **2026-06-01 — 3-소스 조합 정합 + gap 보강.** Karpathy·ECC·Game Studios 조합이 의도대로 동작하는지 점검하고, 구조 전체를 비설치 모델로 맞춘 뒤 소스 대비 gap을 보강했다:

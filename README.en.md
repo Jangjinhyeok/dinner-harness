@@ -15,7 +15,9 @@ design, integration and final responsibility. Delegate useful bounded implementa
 roles; do small work directly when context-transfer/review overhead is greater. Choose by uncertainty,
 impact, verifiability and dependencies, not file count or a delegation quota. General independent review
 uses `code-reviewer`; naming a `default` task "review" does not select the reviewer profile.
-See [agent routing](content/rules/agent-routing.md) for route and handoff contracts.
+Route and handoff contracts live in agent routing: the Claude install gets the
+[Claude rendering](content/rules/agent-routing.claude.md) without Codex/headless material, Codex gets the
+[shared source](content/rules/agent-routing.md), and `test_agent_routing_split.py` keeps their shared lines in line (ADR-0028 D6).
 The Codex target and the codex_only/hybrid presets remain optional compatibility paths.
 
 ## Start with Claude
@@ -30,7 +32,8 @@ py -3 install.py --target claude --dest "C:/temp/dinner-harness-claude"
 py -3 refresh.py --target claude
 ```
 
-Inspect the temporary output (no `builder_guard` in `settings.json`, rendered `CLAUDE.md`) before a
+`refresh.py` only previews unless given `--apply`. Inspect the temporary output (seven hooks registered and no
+`builder_guard` in `settings.json`, rendered `CLAUDE.md`, `rules/agent-routing.md` being the Claude rendering) before a
 separately authorized live install:
 
 ```text
@@ -38,6 +41,9 @@ py -3 install.py --target claude --allow-live
 py -3 check.py --target claude
 claude --model claude-fable-5-2 --effort high
 ```
+
+`check.py --target claude` checks the catalog, README parity, hidden Unicode, install drift and leftovers, and ends with
+the user-level `settings.json` main model/effort as information only, never a failure (ADR-0028 D3).
 
 The Claude install is 1-CLI: the orchestrator, `routing.toml`, roles, `rules/_mode`, HANDOFF/RESULT
 templates and two-cli/routing references are not installed (the orchestrator, routing, roles and
@@ -93,17 +99,31 @@ main model and fail with an API error. Pass `model: "opus"` on the Agent call, o
 `CLAUDE_CODE_SUBAGENT_MODEL=opus` together with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` so frontmatter
 models are ignored (`CLAUDE_CODE_SUBAGENT_MODEL` alone ranks below frontmatter and has no effect).
 
-Native implementation specialists currently map to `builder_normal`; they do not automatically select
-LOW/HIGH. Headless resolves the selected gates' risk/compute. These instructions are not an automatic scheduler.
+Claude native agents do not read `routing.toml`; they use their frontmatter: implementation specialists
+`effort: medium`; `architect`, `planner`, `code-reviewer`, `cpp-reviewer`, `tdd-guide` and `performance-analyst` `effort: high`.
+`[native_agents]` in `routing.toml` is the mapping used to generate Codex native agents and points at the same values
+(`builder_normal`/`reviewer`/`architect`). Native agents do not select a profile by LOW/HIGH. Headless resolves the selected gates' risk/compute. These instructions are not an automatic scheduler.
 Risk and compute differ. Static profile validity, CLI capability and actual account model access
 are separate evidence; unknown access stays unknown. Never silently fallback across vendors or billing methods. A subscription does
 not imply included API usage. codex_only (GPT-6.1 Sol xhigh) and hybrid stay selectable.
 
 ### Fixed context: app vs CLI (ADR-0028 D7)
 
-Measured in this repo on 2026-12-02, the first call is 61–70K tokens in the terminal CLI (`claude -p`) and 99–102K in the
-desktop app's Code tab. The app adds about 30–35K tokens per call (built-in browser, session and task UI tools, app system
-prompt), about 10% of a long session. The harness does not change app or account settings. How the user runs it:
+First-call size measured in this repo on 2026-12-02 (small samples; client version, model and the D6 install are mixed,
+so treat these as estimates):
+
+| Surface | First call |
+|---|---|
+| Desktop app Code tab | 99.0–102.0K |
+| Interactive terminal CLI (`claude`) | 77.6K (n=1), 21–24K less per call than the app |
+| Print mode (`claude -p`) | 65.1–69.6K, 61.3K without MCP |
+| Print mode after turning six connectors off (client 2.1.334) | 48.1K (no-MCP control 47.6K) |
+
+The app adds the built-in browser, session and task UI tools and a longer system prompt. Over a 140-call session the CLI
+saves about 0.30–0.34M weighted tokens. Turning six claude.ai connectors off saved about 4–7K per call in print mode;
+interactive CLI and app sessions after that change are not measured yet (not_run). Source:
+[ADR-0028](docs/architecture/ADR-0028-token-context-economy.md) D7. The harness does not change app or account settings.
+How the user runs it:
 
 - Long coding-only sessions run in the terminal CLI; the app is for work that needs the browser pane, artifacts, parallel
   sessions or remote follow.
@@ -133,17 +153,47 @@ See dated [coverage](CODEX-COVERAGE.md) and historical [recon](CODEX-RECON.md) e
 
 ## Sources
 
-[CLAUDE.md](content/instructions/CLAUDE.md) and [AGENTS](assets/codex/AGENTS.md) hold concise Claude and Codex defaults;
-[rules](content/rules) and [roles](content/roles) hold on-demand contracts;
-[skills](content/skills) provide portable procedures;
-[agents](content/agents) and [specialist references](content/docs/specialists) preserve engine knowledge;
-[templates](content/templates) provide self-contained project instructions;
-[manifest](harness.toml) and the [Claude](adapters/claude.py)/[Codex](adapters/codex.py) adapters generate selected targets.
+[CLAUDE.md](content/instructions/CLAUDE.md) and [AGENTS](assets/codex/AGENTS.md) hold concise Claude and Codex defaults.
+[rules](content/rules) hold the risk/routing contracts: the Claude install puts `agent-routing.md` (the Claude rendering)
+and `autonomy-policy.md` in `~/.claude/rules/`, which Claude Code auto-loads every session; `routing-reference.md` and
+`two-cli-reference.md` are Codex-only and `_mode` is source-only. [roles](content/roles) are the Codex Architect/Builder
+contracts (not in the Claude install).
+[skills](content/skills) hold skill bodies and frontmatter: the Claude install copies them as-is (including
+`disable-model-invocation`); the Codex adapter rewrites them with `name` and `description` only.
+[agents](content/agents) (frontmatter `model: fable` plus `effort`) and [specialist references](content/docs/specialists)
+preserve engine knowledge; [templates](content/templates) provide self-contained project instructions, engine/ADR
+templates, `machine-env.example.md` and `mcp.json`; [assets/claude](assets/claude) holds the Claude hooks
+(handlers, launchers, lib), `settings.json.template` and the installed README;
+[manifest](harness.toml) and the [Claude](adapters/claude.py)/[Codex](adapters/codex.py) adapters generate selected targets;
+the [orchestrator](orchestrator) is the optional headless path (Codex target). Root tools: `install.py` (install),
+`refresh.py` (preview/apply), `check.py` (drift and catalog), `token_report.py` (read-only token/context/edits report over
+local Claude Code transcripts, ADR-0028 D0). `.claude/agents/implementer.md` is a general `implementer` pilot used only in
+this repo (ADR-0028 D5); it is not installed.
 
 Domain skills read relevant UE references without forcing delegation. Important review uses
-concrete evidence rather than fixed judge counts. Learning logs are redacted. The Claude install
-registers `suggest_compact` (advisory) and `learning_log`; the default Codex install registers neither.
-Prefer native compaction; experimental context management is optional.
+concrete evidence rather than fixed judge counts. Nine skills (`arch-review`, `changelog`, `cli-update`,
+`codebase-onboarding`, `eval-harness`, `harness-review`, `hotfix`, `tech-debt`, `walkthrough`) carry
+`disable-model-invocation: true`: they stay out of the model's skill listing and run only when the user types `/name`
+(ADR-0028 D6). `test_hidden_skills.py` checks that this set does not overlap agent `skills:` preloads or `route_nudge` guidance.
+Learning logs are redacted (collected by default on Claude, opt-in on Codex).
+
+Hooks the Claude install registers (7) and the default Codex install:
+
+| Hook | Event | Role | Codex |
+|---|---|---|---|
+| `secret_scan` | PreToolUse (Edit, Write, NotebookEdit, Bash, PowerShell) | Block secret exposure | Registered |
+| `scope_check` | PreToolUse (Edit, Write, NotebookEdit) | `~/.claude` protected paths, HANDOFF scope | Registered |
+| `shell_guard` | PreToolUse (Bash, PowerShell) | Destructive shell commands, git hook bypass | Registered |
+| `suggest_compact` | PreToolUse (Edit, Write) | Advisory compaction timing | Not registered |
+| `learning_log` | PostToolUse, PostToolUseFailure (Bash, PowerShell) | Redacted record of failed commands | Not registered (opt-in) |
+| `route_nudge` | UserPromptSubmit | Inline routing, risk and language reminders; UE domain consult hints | Not registered |
+| `context_nudge` | UserPromptSubmit | Injects a `/clear`/`/compact` hint when growth since the session's first call passes SOFT 120K / HARD 150K (fail-open, ADR-0028 D2c) | Not registered |
+
+Prefer native compaction. The Claude install sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000`, so compaction fires near 267K
+instead of the 400K default (ADR-0028 D2b). The env var outranks `/autocompact` and `autoCompactWindow`; on a 200K-context
+model compaction stays near the model default, so neither SOFT nor HARD is likely to be reached.
+`hooks/statusline/context_status.py` (D2a) is installed but not wired to the user-owned `statusLine`.
+Experimental context management is not enabled automatically.
 
 Use actual UE/Unity/Python/project build and test procedures. No universal 80% coverage, fixed
 timer, mandatory diagram or three-file briefing applies to every edit.
@@ -158,19 +208,19 @@ Source catalog. The manifest and generated checks determine Codex installation c
 ### Skills (30)
 
 - `adversarial-review`
-- `arch-review`
+- `arch-review` — user-invoked only (`/arch-review`)
 - `asset-authoring`
 - `asset-gen-tools`
 - `autonomous-loop`
 - `bp`
-- `changelog`
-- `cli-update`
-- `codebase-onboarding`
-- `eval-harness`
+- `changelog` — user-invoked only (`/changelog`)
+- `cli-update` — user-invoked only (`/cli-update`)
+- `codebase-onboarding` — user-invoked only (`/codebase-onboarding`)
+- `eval-harness` — user-invoked only (`/eval-harness`)
 - `gas`
 - `goal-driven-execution`
-- `harness-review`
-- `hotfix`
+- `harness-review` — user-invoked only (`/harness-review`)
+- `hotfix` — user-invoked only (`/hotfix`)
 - `iterative-retrieval`
 - `learnings-review`
 - `perf-profile`
@@ -180,13 +230,13 @@ Source catalog. The manifest and generated checks determine Codex installation c
 - `simplicity-first`
 - `strategic-compact`
 - `surgical-changes`
-- `tech-debt`
+- `tech-debt` — user-invoked only (`/tech-debt`)
 - `think-before-coding`
 - `ue`
 - `ue-umg-review`
 - `umg`
 - `verification-loop`
-- `walkthrough`
+- `walkthrough` — user-invoked only (`/walkthrough`)
 
 ### Agents (13)
 
