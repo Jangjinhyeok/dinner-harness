@@ -24,6 +24,11 @@ native는 controller net과 동등하지 않다. 엄격한 scope 검사가 필�
 native/main으로 바꾸지 않는다. 이미 승인된 구현의 위임에 매번 새 승인을 요구하지 않지만,
 실제 권한 제한과 commit/push/deploy 및 HIGH 사람 수용 경계는 그대로다.
 
+큰 일회성 입력(긴 문서·로그·reference skill)은 남은 호출마다 다시 읽히므로(ADR-0028 D4):
+1. 먼저 원천에서 줄인다 — Read 대신 Grep, offset/limit Read, 셸에서 log 필터(tag·시간·`tail`·`grep`), command 출력 요약.
+2. 그래도 크고(수십K 이상) 세션이 길게 남으면 subagent에서 읽고 근거 있는 결론만 받는다. 기준은 입력 크기 × 남은 호출 수가 subagent 시작 비용(약 20–30K) × 그 호출 수 + 요약보다 확실히 클 때다. 작업 끝의 20K 입력은 해당하지 않는다.
+3. 좁은 agent를 쓴다(Claude: `Explore`·`claude-code-guide`·`web-fetch`; `general-purpose`는 시작이 약 3배 크다).
+
 ## 역할과 모델 선택
 
 구체적인 vendor/model/effort는 설치본에 `routing.toml`과 `rules/routing-reference.md`가 있으면
