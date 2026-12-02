@@ -148,6 +148,6 @@ def env_int(name: str, default: int) -> int:
         raw, scale = raw[:-1], 1_000_000
     try:
         value = int(float(raw) * scale)
-    except ValueError:
+    except (ValueError, OverflowError):
         return default
     return value if value > 0 else default

@@ -87,11 +87,14 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(context_usage.first_usage(path), 100_000)
 
     def test_env_int_accepts_suffixes_and_rejects_garbage(self):
-        with mock.patch.dict(os.environ, {"X": "250k", "Y": "1M", "Z": "abc", "W": "-5"}):
+        with mock.patch.dict(os.environ, {"X": "250k", "Y": "1M", "Z": "abc", "W": "-5",
+                                          "I": "inf", "E": "1e999"}):
             self.assertEqual(context_usage.env_int("X", 1), 250_000)
             self.assertEqual(context_usage.env_int("Y", 1), 1_000_000)
             self.assertEqual(context_usage.env_int("Z", 7), 7)
             self.assertEqual(context_usage.env_int("W", 7), 7)
+            self.assertEqual(context_usage.env_int("I", 7), 7)
+            self.assertEqual(context_usage.env_int("E", 7), 7)
             self.assertEqual(context_usage.env_int("UNSET_FOR_TEST", 9), 9)
 
     # --- hook ----------------------------------------------------------------
