@@ -632,6 +632,23 @@ def _report_install_target(target, present, problems, blocking, advisory, missin
             print(f"  … 외 {len(advisory) - 20}건")
 
 
+def main_model_info(dest):
+    """Information only (ADR-0028 D3): the user owns model/effort, never a check failure."""
+    try:
+        live = json.loads((Path(dest) / "settings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "[main-model] settings.json 읽기 실패 — 정보 없음"
+    if not isinstance(live, dict):
+        return "[main-model] settings.json 형식 이상 — 정보 없음"
+    settings = live.get("modelSettings")
+    per_model = ", ".join(f"{name}={cfg.get('effortLevel', '-') if isinstance(cfg, dict) else '-'}"
+                          for name, cfg in (settings.items() if isinstance(settings, dict) else ())) or "-"
+    env = os.environ.get("CLAUDE_CODE_EFFORT_LEVEL")
+    return (f"[main-model] (정보) model={live.get('model', '-')} effortLevel={live.get('effortLevel', '-')} "
+            f"modelSettings: {per_model}" + (f" CLAUDE_CODE_EFFORT_LEVEL={env}" if env else "")
+            + " — user-level 값, 프로젝트 settings가 덮어쓸 수 있음")
+
+
 def _run_discovery(targets, args):
     if "codex" in targets and (not args.no_install or args.skill_root):
         report_skill_duplicates([*skill_discovery_roots(), *map(Path, args.skill_root)])
@@ -665,6 +682,8 @@ def main(argv=None):
         for target in targets:
             present, problems, blocking, advisory, missing_dest = _collect_install_target(target)
             _report_install_target(target, present, problems, blocking, advisory, missing_dest)
+            if present and target == "claude":
+                print(main_model_info(_installer().default_dest(target)))
             if present:
                 inst_problems += problems + blocking
     _run_discovery(targets, args)

@@ -3,6 +3,9 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
+import json
+import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -134,6 +137,20 @@ class CheckCliTests(unittest.TestCase):
                      redirect_stdout(output):
                     self.assertEqual(check.main(["--target", "codex"]), expected)
                 self.assertIn("[install:codex]", output.getvalue())
+
+    def test_main_model_info_is_information_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIn("읽기 실패", check.main_model_info(tmp))
+            (Path(tmp) / "settings.json").write_text(json.dumps({
+                "model": "fable", "effortLevel": "high",
+                "modelSettings": {"claude-fable-5-2": {"effortLevel": "high"}},
+            }), encoding="utf-8")
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
+                info = check.main_model_info(tmp)
+        self.assertIn("model=fable effortLevel=high", info)
+        self.assertIn("claude-fable-5-2=high", info)
+        self.assertNotIn("CLAUDE_CODE_EFFORT_LEVEL", info)
 
 
 if __name__ == "__main__":
