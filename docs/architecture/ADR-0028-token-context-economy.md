@@ -1,0 +1,249 @@
+# ADR-0028: Token and context economy becomes a primary harness objective
+
+- Date: 2026-12-02
+- Status: **Accepted (direction) by the user on 2026-12-02; D0 started the same day.** Independent design review: APPROVE (third round). Open decisions 2–7 stay open; each later step (D1–D7) is accepted separately when it is reached. Revisions 1 and 2 each received REQUEST CHANGES from an independent `architect` review (2026-12-02); see "Review log". Each decision is a proposal for the user to accept, reject or reorder. Implementation and runtime verification: `not_run`.
+- Risk: HIGH as a whole (default workflow of every session, new live `UserPromptSubmit` hook, install manifest, user-level model default). Per-decision risk is in the "Decision" table.
+- Source: measurements taken on 2026-12-02 from local transcripts (`~/.claude/projects/*`), the installed `~/.claude`, and this repo at `319d8fb`. Measurement scripts are not committed yet; D0 turns them into a committed tool.
+
+## Context
+
+### Stated purpose vs. intended purpose
+
+`README.md` states the harness exists to stop out-of-scope edits and unverified completion reports. Cost appears only as the reason the 2-CLI path was added ("구독료 절감") and as the rationale of ADR-0023's 1-CLI addendum (9.8KB of always-loaded text removed). The user's intent (2026-12-02) is that saving tokens and context is a primary objective, alongside the safety guardrails. No document says this, so no rule or hook is judged against it.
+
+### Measured: one real 1-CLI session (jp-overlay-translator, 2026-12-01 → 12-02)
+
+A non-game project (Android Kotlin app + Python relay), one session, ~20 user prompts in 5 unrelated task groups, 140 API calls, no `/clear`, no compaction. **One session is the whole baseline; D0 exists to replace it with a distribution.**
+
+| Metric | Value |
+|---|---|
+| Model / effort | `claude-opus-5-5` / `high` on every call. Live `~/.claude/settings.json`: `model: "opus"`, `effortLevel: "high"`, and `modelSettings["claude-opus-5-5"].effortLevel: "high"`. None of these is set by the harness template. |
+| Raw tokens | input 316, cache write 0.62M, cache read 32.72M, output 0.13M (sum over calls 33.34M input-side) |
+| Weighted (API list-price ratios: cache read 0.1×, cache write 2× for the 1-hour TTL the session used / 1.25× for 5-minute, output 5× input; an assumption — subscription usage weighting is not documented) | **4.7–5.2M input-equivalents**: cache read 63–70%, cache write 16–24%, output 13–14% |
+| First-call context | 98.8K |
+| Peak context | 382.8K (last call) |
+| Context growth per task group | 64K, 57K, 47K, 83K, 30K |
+| Subagent calls | 0 |
+
+Where the cost went:
+
+- **Fixed first-call context**: 98.8K re-read on all 140 calls (~41% of raw input).
+- **Carried-over history** from earlier, unrelated task groups: 14.7M raw (44% of raw input). Weighted, its gross share is 1.47M = **28–31%** of the session (read from cache at 0.1×); the **net saving** of resetting at the 4 boundaries is **13–21%**, after paying 4 baseline re-writes (4 × 98.8K at 1.25–2×).
+- **Idle-gap re-write**: after a 19-hour pause (12-01 07:18 → 12-02 02:14) the cache had expired and the next call wrote **306K** tokens at cache-write price — about **12% of the whole session's weighted cost in one call**. A new session started *before* that prompt would have written ~99K instead, so the avoidable part is ~207K × 2 ≈ 0.41M, about **8%**. Only a signal the user sees before submitting can avoid it (D2a/D2c).
+- **One reference load**: the bundled `claude-api` skill (113K chars) + `latency-optimization.md` (37K chars) added ~58K tokens at 07:08 for a single question and stayed for ~40 calls (~2.3M raw, ~0.23M weighted).
+
+First-call context composition (characters; the transcript does not split tokens by section):
+
+| Part | Chars | Share | Owner |
+|---|---|---|---|
+| Tool schemas (52 tools): `Artifact` 37K, built-in browser 22K (19 tools), `PowerShell` 10K, `Workflow`/`Agent`/`ScheduleWakeup`/`AskUserQuestion` ~4.7K each, others | 132K | ~52% | Claude Code / desktop app |
+| Claude Code system prompt | 33K | ~13% | Claude Code |
+| Deferred tool names (16K) + MCP server instructions (13K) | 29K | ~11% | app connectors, plugins |
+| Skill listing: plugin 15K, built-in 10K | 25K | ~10% | plugins, Claude Code |
+| **Harness**: `CLAUDE.md` 7.7K, `rules/agent-routing.md` 4.7K, `rules/autonomy-policy.md` 2.8K, `rules/machine-env.md` 0.9K, 30 skill descriptions 4.6K, 13 agent descriptions 3.6K | **24K** | **~10%** (≈10–15K tokens; Korean is token-dense) | this repo |
+| `route_nudge` injection per work prompt | 0.64K | — | this repo |
+
+### Measured: subagents (100 local subagent transcripts, all projects)
+
+| Agent (model) | n | First-call context (median) | Calls (median) | Raw input per run (median) |
+|---|---|---|---|---|
+| `code-reviewer` (fable-5-2) | 8 (runs with usage records; a 9th has none) | 22.4K | 22 | 2.85M |
+| `code-reviewer` (opus-5-5) | 18 | 22.3K | 17 | 0.95M |
+| `cpp-reviewer` (opus-5-5) | 21 | 31.8K | 20 | 1.93M |
+| `general-purpose` (opus-5-5) | 11 | 72.9K | 17 | 2.57M |
+| `Explore` (haiku-4-5) | 3 | 21.4K | 35 | 1.95M |
+
+- A harness subagent starts at 22–32K, a quarter to a third of the main session's 99K; `general-purpose` starts at 73K.
+- One review run costs 1–2.9M raw input, 3–9% of the whole jp-overlay session's raw input.
+- After the 2026-11-17 switch to `model: fable` frontmatter (dated by file mtime), 39 harness reviewer runs (`code-reviewer`, `cpp-reviewer`) executed: **29 on `claude-opus-5-5`**, 9 on `claude-fable-5-2`, 1 on `claude-sonnet-5-5`. Cause not determined. If it is the Fable usage-limit fallback (`model: "opus"`, CLAUDE.md §2), Fable capacity is already short — which constrains D3 and D5.
+
+### What the harness already does for this objective
+
+- ADR-0023 1-CLI addendum removed ~9.8KB of always-loaded text.
+- `suggest_compact` (`PreToolUse` on `Edit|Write`) suggests `/compact` after 50 edits, then every 25 (`suggest_compact.py`). It counts edits, not context size.
+- Claude Code's auto-compact did not fire: with `autoCompactWindow` unset ("auto") on a native 1M model it compacts near 400K; the session peaked at 383K.
+- Delegation rules weigh "문맥 전달 비용" but have no context-size, idle-gap or session-boundary criterion, and non-game projects have no write-capable agent.
+- Three instructions tell the model to Read rule files that Claude Code already auto-loads: `content/instructions/CLAUDE.md:63` (`rules/autonomy-policy.md`), `:70` (`rules/agent-routing.md`), and `content/rules/autonomy-policy.md:21` ("비단순 작업은 계획 수립부터 이 원문을 읽는다", inside the file itself). Following them duplicates ~7.5K chars per task (and again after every reset). The jp-overlay session did not do these Reads; other sessions may. On the Codex target the instructions are needed: rules are explicit references there, not auto-injected (`harness.toml` `[targets.codex]` comment; `assets/codex/AGENTS.md:11`).
+
+## Decision (proposed)
+
+Ordered by effect per unit of change and by dependency. Each item can be accepted independently unless noted.
+
+| # | Change | Expected effect (basis) | Risk |
+|---|---|---|---|
+| D0 | Committed measurement tool, run over all past main sessions | Replaces the one-session baseline; sets D2 thresholds; acceptance instrument for D2–D6 | LOW (read-only script) |
+| D1 | State the objective; remove the duplicate-Read instructions | Rules can be judged against it; up to ~7.5K chars per task | LOW (docs, instruction text) |
+| D2 | Make context size and idle gaps visible before submit, and act on them | Idle-gap call ~12% of measured weighted cost, ~8% avoidable and only before submit; carried history 13–21% net weighted | HIGH (live hook, settings) |
+| D3 | Main-session model/effort default | Unknown against the current Opus/high profile (no benchmark row); depends on Fable capacity | user setting; harness text LOW |
+| D4 | Large one-off payloads: reduce at source, else read in a subagent | `claude-api` case ~2.3M raw / ~0.23M weighted | LOW (rule text) |
+| D5 | One general `implementer` agent, piloted after D2 | Unmeasured; decided by a pilot | HIGH (new agent, routing rule) — may be deferred |
+| D6 | Slim always-loaded harness text | ≤ ~5K tokens per call | LOW–HIGH (install manifest, per target) |
+| D7 | Out of harness scope: app tools and connectors | Tool schemas ≈ half the fixed context; measure with one experiment | user's app settings |
+
+### D0. Measurement tool (do first)
+
+- Add `token_report.py` at the repo root (next to `check.py`/`refresh.py`, tests in `test_token_report.py`): read-only, stdlib only, reads `~/.claude/projects/**/*.jsonl` (main sessions and `subagents/`), never prints message content. Implemented 2026-12-02; results in "Addendum: D0 results".
+- Per session: first-call context, median and peak context per call, share of calls above a given window, raw and weighted totals (ratios as parameters), carried-over share at prompt boundaries (upper bound) and at given boundaries, idle gaps above the cache TTL with the cache write paid on the next call. Per subagent run: agent type, executed `message.model`, first-call context, calls, raw/weighted totals.
+- Run it over all existing main sessions before choosing D2's thresholds: the distribution of peak context and idle gaps decides whether D2a/D2c matter at all.
+- Report raw and weighted numbers side by side everywhere; a saving claim names which one it is.
+
+### D1. Objective statement and duplicate Reads
+
+- `README.md` / `README.en.md` "무엇": add token/context economy as a primary objective next to the guardrails. Guardrails (`secret_scan`, `scope_check`, `shell_guard`, HIGH acceptance) are not traded for tokens.
+- `content/instructions/CLAUDE.md` §2: one line — "토큰·컨텍스트 절약은 하네스의 1차 목적이다. 같은 품질이면 컨텍스트를 덜 쓰는 경로를 고른다."
+- `content/instructions/CLAUDE.md:63` (whole line, including "같은 세션에서 읽은 원문은 … 재사용한다", which no longer applies) and `:70`: "자동 로드된 `rules/…`를 적용한다". `content/instructions/CLAUDE.md` is Claude-only, so this is a direct edit.
+- `content/rules/autonomy-policy.md:21–22` ("비단순 작업은 계획 수립부터 이 원문을 읽는다." and "같은 세션에서 읽은 원문은 변경되지 않았다면 재사용한다.") is a shared source installed to both targets. Both sentences are already in the Codex `AGENTS.md:11`, and the installer has no per-target rendering path for `copy` entries (`harness.toml`), so the smaller change is to delete the two sentences from the shared source. No rule content is removed.
+- Every later ADR states its context/token impact, measured or estimated.
+
+### D2. Context size and idle gaps
+
+Three layers (D2a–D2c), cheapest first. Compaction keeps a summary of old tasks; `/clear` or a new session drops them, so the reset recommendation saves more but needs the user.
+
+**D2a. Statusline as the pre-submit signal.** The only place the user sees state *before* submitting a prompt, which is what the idle-gap case needs. A statusline script showing context size (documented statusline input fields `context_window.used_percentage` / `total_input_tokens`) and, when the last response is older than the cache TTL, a "cache 만료 — 무관한 작업이면 새 세션" marker. Zero model tokens. `statusLine` is not template-owned, so it survives install (ADR-0027); ship it as an optional script plus README instructions and do not write the user's `statusLine` key from the template. This replaces revision 1's reliance on an unverified `systemMessage`.
+- Unverified (prerequisite fact 9): the statusline input has no documented timestamp field, and whether the statusline re-renders while the session is idle is not documented. Candidate mechanisms: the mtime of `transcript_path` if the statusline input carries it, or a small state file written by a hook. If neither works while idle, the marker appears only after the next render, and the one-time gate in D2c is the fallback.
+
+**D2b. Lower the auto-compact window.** Set the window below the 400K default. The fixed first-call context (98.8K measured) is part of it, so the value is "baseline + room for work": from D0's distribution; starting proposal ~250K (≈150K of work, two to three measured task groups).
+- Where (open decision 6): (i) template `env.CLAUDE_CODE_AUTO_COMPACT_WINDOW` — `env` is already template-owned (`adapters/claude.py` merge, ADR-0027), so the harness owns the value and overwrites it on install; (ii) the user sets `autoCompactWindow` themselves and `check.py` reports it.
+- Trade-off: compaction loses detail and costs one summarization call.
+
+**D2c. `context_nudge` hook — separate from `route_nudge`.** Revision 1 attached this to `route_nudge`; the review showed that `route_nudge` only fires on work intent (`route_nudge.py:123-124`, so the `claude-api` question would not trigger it), writes plain stdout, and carries the `[risk]` injection, which a slow transcript parse could take down. So:
+- New handler `context_nudge` as a separate `UserPromptSubmit` entry, independent of work intent. Fail-open; on any error or time-out it outputs nothing and the other hooks are unaffected.
+- Read: backward chunked scan of `transcript_path` up to a byte cap, to the last assistant entry with `usage`; skip the nudge when a compact boundary appears after that entry (stale pre-compact usage would otherwise trigger a false nudge). `log_event` on every nudge and every miss (cap reached, no usage, unreadable).
+- Context trigger on **growth**, not absolute size, because the fixed first-call context (~99K) would otherwise eat most of any window: growth = last context − the session's first-call context (first `usage` entry, a cheap forward read). SOFT = 60K growth (about one measured task group), HARD = 120K, env-overridable, finalized from D0. This also removes any need for the hook to know the compaction window. Above SOFT the injected text is: "현재 컨텍스트 N K(세션 시작 대비 +G K). 이 요청이 앞 작업과 무관하면 답변 첫 줄에 `/clear` 또는 새 세션을 권한 뒤, 요청은 그대로 처리한다." Above HARD the text adds: "이어지는 작업이어도 큰 단계가 끝났으면 `/compact`를 권한다." The model recommends and proceeds; it never stops to wait.
+- Codex target: `adapters/codex.py` excludes `route_nudge` as Claude-specific; decide at implementation whether `context_nudge` is excluded the same way (Codex hook payloads were not checked).
+- Idle-gap trigger: an injection cannot avoid the idle-gap re-write — `UserPromptSubmit` context rides on the same request, so the full prefix is re-written before the model reads it, and switching sessions afterwards costs another ~99K write (≈198K weighted at 2× vs ≈20.7K saved per later call at 0.1×: break-even ≈10 calls). So:
+  - Default: no idle-gap injection; the pre-submit marker in D2a is the mechanism.
+  - Option (open decision 7): a **one-time prompt rejection** when the last response is older than the cache TTL (1 hour, env-overridable) and growth is above SOFT. `decision: "block"` stops the prompt before any model call (fact 1) with a reason like "cache 만료: 이전 컨텍스트 N K를 다시 씁니다. 이어지는 작업이면 같은 요청을 다시 보내고, 무관하면 새 세션에서 보내세요." State: keyed by `(session_id, timestamp of the last assistant entry)`, so the gate fires at most once per idle gap and re-arms at the next gap. The hook blocks only after it has written that state successfully; any read or write failure lets the prompt through (fail-open covers the block decision too), so a session can never be locked. Prompts starting with `/` (`/clear`, `/compact`, skills) are never gated. Cost: one extra submit for the user after long pauses; the docs warn a blocked prompt can still land in the transcript and prompt history. **Accept only after prerequisite fact 10 is verified.**
+- Never blocks a prompt except the optional one-time idle-gap gate above.
+- `suggest_compact`: kept unchanged until D2c is verified; then retired or left as the fallback (open decision 2).
+
+### D3. Main-session model/effort default
+
+The main session does all non-delegated work, so its model dominates cost. The harness does not own `model`/`effortLevel`/`modelSettings` and should not: an install would overwrite the user's choice. The user picks; the harness documents the options and `check.py` prints the effective main model/effort as information.
+
+Before choosing, determine why post-switch reviewer runs executed on Opus (D0 shows executed models). If Fable capacity is the cause, moving the main session to Fable moves more work onto a limited quota.
+
+| Option | Basis | Trade-off |
+|---|---|---|
+| A. `fable` / `medium` | ADR-0023 (2026-11-17): Fable 5.2 medium 92.25 (matched panel), 23/23, $1.72/task vs **Opus 5.5 medium** 92.16, $2.84 | The current profile is Opus **high**, which has no benchmark row, so the saving against today is unknown; Fable weekly limit |
+| B. `fable` / `high` | 92.76, $2.86/task | Same limit concern |
+| C. Keep `opus` / `high` | current | No benchmark row; output is 13–14% of the weighted session, which is where effort acts |
+
+Mechanics: `model` alias or ID; `effortLevel` `low|medium|high|xhigh`; `modelSettings.<model>.effortLevel` also exists (written by `/effort` since v2.1.251) — its precedence relative to the top-level `effortLevel` is not verified, so any change sets both consistently. `CLAUDE_CODE_EFFORT_LEVEL` and `/effort` outrank settings. Project `.claude/settings.json` overrides the user file, so a project can pin a stronger model locally.
+
+`opusplan` (Opus in plan mode, Sonnet for execution) is the only documented built-in plan/execution split. Not proposed: ADR-0023 measured Sonnet 5.5 below Fable 5.2 at higher cost, and plan mode is not this harness's default flow.
+
+### D4. Large one-off payloads
+
+Add to `agent-routing.md` "언제 위임하는가":
+
+1. **Reduce at the source first**: Grep instead of Read, `Read` with offset/limit, filter logs in the shell (`logcat` with tags/time window, `tail`, `grep`), and summarize command output before it enters the context.
+2. **Read in a subagent only past break-even**: the main-context cost of a payload is roughly payload size × remaining calls in the session, while a subagent run costs its own start (21–32K for narrow agents) times its calls plus the summary. Delegate when payload × expected remaining calls clearly exceeds that — e.g. the `claude-api` case (58K × ~40 calls ≈ 2.3M raw). A 20K payload near the end of a task does not qualify.
+3. Prefer narrow agents: `Explore`, `claude-code-guide`, `web-fetch` skip `CLAUDE.md` and git status (documented) and start near 21K; `general-purpose` starts near 73K. Large reference skills are read inside the subagent, which returns findings with evidence, not dumps. Hiding the skill instead (`skillOverrides`) would also hide it when the main session needs it.
+
+### D5. One general `implementer` agent, piloted after D2 (may be deferred)
+
+Closes the gap found in the jp-overlay review — no write-capable agent outside game/engine roles — without changing how compute relates to Risk.
+
+- Revision 1 also proposed `implementer-high` (`effort: xhigh` for Risk HIGH units). **Dropped**: it contradicts `agent-routing.md` ("현재 native 구현 specialist는 모두 `builder_normal`이다 … HIGH risk라고 자동 승격되지도 않는다") and the autonomy policy's separation of Risk and Compute, and xhigh costs ~2.9× medium ($4.99 vs $1.72, ADR-0023). Changing that rule would be its own ADR.
+- `content/agents/_core/implementer.md`: `model: fable`, `effort: medium` (`builder_normal`), explicit `tools` allowlist (Read, Grep, Glob, Edit, Write, Bash, PowerShell; no `Skill`; no MCP), its own `autoCompactWindow`, keeps `CLAUDE.md` (scope, language and verification rules apply). Contract = existing "위임 계약".
+- The benefit is unmeasured. Once D2 limits carried history, the remaining gain is the start-context gap (~99K vs ~25K per call) minus the cold start, duplicate reads, the parent's mandatory diff inspection, and — for HIGH — a 1–2.9M review either way. "Expected inline growth" cannot be observed in advance, so no numeric delegation rule is written until the pilot.
+- Pilot: after D2 ships, run the same kind of self-contained non-game task inline and via `implementer`; compare with D0 (weighted, main + subagent combined). Adopt the routing rule only if the combined cost is lower at equal verification.
+- This is not the ADR-0026 pipeline loop (deferred); it is a native subagent inside an interactive session.
+
+### D6. Slim always-loaded harness text
+
+- `rules/agent-routing.md` carries Codex/headless material a Claude 1-CLI session cannot use. It is also installed to the Codex target and listed as a required reference there (`harness.toml`), so slimming needs a per-target split (a Claude-only rendering or a separate Codex file), not an edit of the shared source.
+- Skills only run on explicit request (`changelog`, `hotfix`, …): `disable-model-invocation: true` removes the description from Claude's context entirely (documented); `/name` still works. Not for `bp`/`gas`/`repl`/`umg` while `route_nudge` tells the model to consult them.
+- Bundled and plugin skills are outside the repo (`skillOverrides`, `/plugin`) — user's call (D7).
+- Expected gain is small (≤ ~5K tokens per call); verify with D0 first-call context before/after.
+
+### D7. Out of harness scope — measure first
+
+Tool schemas are ~52% of a ~41% share of raw input, more than D4–D6 combined, but they belong to Claude Code and the desktop app.
+
+- One-call experiment: in the same repo, compare the first-call context of a plain `claude` CLI session with a desktop-app session (D0 reports it). The difference is what the app adds.
+- MCP tool search is on by default (`ENABLE_TOOL_SEARCH` unset), so connector tools are already deferred; what remains is their name list (16K) and server instructions (13K). Disabling unused connectors in coding sessions removes both.
+- The built-in browser's 19 tools (22K) were loaded upfront. Whether the app can turn them off per project was not checked.
+- Record the result in the README so the user can decide per project. The harness does not change app settings.
+
+## Prerequisite facts (verified 2026-12-02 against code.claude.com docs by a `claude-code-guide` lookup)
+
+| # | Fact | Source | Confidence |
+|---|---|---|---|
+| 1 | `UserPromptSubmit` input has `prompt`, `transcript_path` (may lag the in-memory conversation), `cwd`, `session_id`; stdout and `hookSpecificOutput.additionalContext` reach the model; `decision: "block"` / exit 2 rejects the prompt | `/docs/en/hooks.md` | high |
+| 2 | `systemMessage` is a universal "shown to the user" field, not named in the `UserPromptSubmit` section; using it needs all-JSON output | `/docs/en/hooks.md` | medium — not relied on (D2a) |
+| 3 | No hook exposes context usage; statusline input has `context_window.used_percentage`, `total_input_tokens`, `current_usage`, `exceeds_200k_tokens` | `/docs/en/statusline.md`, `/docs/en/context-window.md` | high |
+| 4 | `autoCompactWindow` (≥100000 or `"auto"`, also per model under `modelSettings`), `autoCompactEnabled`, env `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`; "auto" on native 1M models compacts near 400K; `PreCompact` hook and `SessionStart` `source: "compact"` exist | `/docs/en/model-config.md`, `/docs/en/settings-reference.md`, `/docs/en/env-vars.md` | high (PreCompact input fields: medium) |
+| 5 | A subagent starts with its own system prompt, the delegation message, the `CLAUDE.md` hierarchy, git status and preloaded `skills`; no parent history. `Explore`/`Plan`/`web-fetch` skip `CLAUDE.md`. Frontmatter: `tools`, `disallowedTools`, `skills`, `mcpServers`, `model`, `effort`, `omitClaudeMd`, `autoCompactWindow`. Skill listing / MCP schemas in subagents: not documented | `/docs/en/sub-agents.md` | high / not documented |
+| 6 | `disable-model-invocation: true` removes the skill (including description) from Claude's context; `skillOverrides` for non-plugin skills; `disableBundledSkills`; `Skill(name)` deny rules | `/docs/en/skills.md`, `/docs/en/settings-reference.md` | high |
+| 7 | `model` alias/ID; `effortLevel` `low|medium|high|xhigh`; project settings override user settings; `opusplan` is the only built-in plan/execution split | `/docs/en/model-config.md`, `/docs/en/settings.md` | high |
+| 8 | `ENABLE_TOOL_SEARCH` on by default defers MCP tools; per-server `alwaysLoad` | `/docs/en/mcp.md` | high |
+| 9 | Statusline input carries a usable last-activity signal (timestamp or `transcript_path`), and the statusline re-renders while idle | not documented in the lookup | **unverified — check before D2a's idle marker** |
+| 10 | A prompt blocked by `UserPromptSubmit` stays in the input box (text and attachments) for resubmission; whether slash commands such as `/clear`, `/compact` fire `UserPromptSubmit` | not documented in the lookup | **unverified — check before the D2c idle gate** |
+
+## Verification (when implemented)
+
+- **Metrics** (from D0, normalized so different sessions compare): median context per call, share of calls above the compaction window, carried-over share, idle-gap re-writes, weighted cost per user prompt; raw beside weighted.
+- **D2a**: statusline renders with `used_percentage: null` early in a session and with real values later; the idle marker appears after the TTL **without** a new prompt (idle re-render check, fact 9).
+- **D2c**: unit tests for the backward scan (normal, usage behind large blob lines, cap reached, missing usage, compact boundary after last usage, unreadable path → no output), growth computation from the first usage entry, thresholds, time-out behaviour; if the idle gate is accepted: blocks once per idle gap, lets the immediate resubmission pass, re-arms at the next gap, never blocks when the state write fails, never blocks `/` prompts, never blocks below SOFT growth or within the TTL. `route_nudge` tests unchanged and green; every nudge and gate logged with size, growth, level and trigger. Effect check: from the logs, how often a new session or `/clear` followed a nudge or gate.
+- **D3**: not provable by token counts alone; compare executed model and weighted cost per prompt from D0 over comparable work.
+- **D5 pilot**: executed model/effort read from the subagent transcript (`message.model`), not the agent's report; `secret_scan`, `shell_guard` and `scope_check` confirmed to fire inside the implementer (a deliberate blocked command in a scratch project).
+- **D6**: first-call context before/after from D0.
+- Repo checks: `py -3 -m unittest discover -p "test_*.py"`, `assets/claude/hooks/tests`, `py -3 check.py --target claude --no-install`, and the Codex target check when D6 touches shared files; scratch `install.py --dest`; live install only after user acceptance.
+
+## Limits
+
+- One main session in one non-game project is the baseline until D0 runs; task-group boundaries were chosen by reading the prompts.
+- Character counts are not token counts; Korean text is denser in tokens than English.
+- Weighted figures use API list-price ratios; how subscription usage limits weigh cache reads and writes is not documented.
+- Benchmark cost figures (D3) are API list prices from ADR-0023 and do not cover Opus high.
+
+## Open decisions (user)
+
+1. Which of D0–D7 to accept and in which order (proposed: D0 → D1 → D2a → D2c → D2b → D4 → D3 → D6 → D5 pilot; D7 experiment any time).
+2. `suggest_compact`: retire after D2c is verified, or keep as fallback.
+3. D2c growth thresholds and the idle-gap TTL (proposed: 60K / 120K growth, 1 hour), finalized from D0 data.
+4. D3: option A, B or C, after the Opus-fallback cause is known.
+5. D5: pilot `implementer`, or defer.
+6. D2b: template `env.CLAUDE_CODE_AUTO_COMPACT_WINDOW` (harness-owned) or the user's own `autoCompactWindow`, and its value (~250K proposed).
+7. D2c: add the one-time idle-gap prompt gate (only after prerequisite fact 10 is verified), or rely on the statusline marker only.
+
+## Alternatives considered
+
+- **Always delegate implementation (main = design only).** Rejected as a blanket rule: each run starts at 22–32K and the measured reviews accumulated 1–2.9M raw input; for small edits it costs more than inline. D5 is a measured pilot instead.
+- **Risk-matched compute (`implementer-high`).** Dropped in revision 2: conflicts with the current routing rule and autonomy policy, and costs ~2.9× medium; a separate ADR if wanted.
+- **Harness owns `model`/`effortLevel` in the settings template.** Rejected: every install would overwrite the user's choice.
+- **Hard-block prompts above a context size.** Rejected: only the user knows whether the new prompt continues the old task. (The optional idle-gap gate in D2c is different: it blocks once, only after the cache has expired, and the same prompt passes on resubmission.)
+- **Context nudge inside `route_nudge`.** Rejected in revision 2: fires only on work intent and couples the `[risk]` injection to a transcript parse.
+
+## Addendum 2026-12-02: D0 results
+
+`token_report.py` reproduces the jp-overlay numbers above exactly (first 98.8K, peak 382.8K, weighted 4.70M at 1.25× / 5.17M at 2×, boundary net saving 0.683M, idle-gap avoidable 0.414M). It also shows that resetting at **every** prompt would cost more than it saves in that session (net weighted −2.60M: 22 baseline re-writes outweigh the cache-read savings), which supports nudging only at unrelated-task boundaries.
+
+All main sessions with ≥5 calls on this machine (99 sessions, 2026-06-16 → 2026-12-02; weights 0.1 / 2 / 5):
+
+| Metric | Value |
+|---|---|
+| Weighted total | 564M input-equivalents: cache read 66%, cache write 24%, output 10% |
+| First-call context | p10 59K, p50 97K, p90 107K |
+| Peak context | p50 271K, p90 684K, max 965K; 52 sessions above 250K, 32 above 400K |
+| Peak growth over first call | p50 174K, p75 378K, p90 588K; 77 sessions above 60K, 58 above 120K |
+| Calls made above a 250K context | 60% of all calls |
+| Idle-gap re-writes (TTL 60 min) | 44 sessions; avoidable 40.7M = **7.2%** of the weighted total |
+| Compactions | 16 in total |
+| Model | sessions on `claude-opus-5-5` carry roughly three quarters of the weighted total (session-level approximation) |
+
+Implications for the open decisions (still the user's):
+
+- The jp-overlay session is typical, not extreme: the median session peaks at 271K and most calls run above 250K. Long sessions are the norm, so D2 applies broadly.
+- Idle gaps are common (44 of 99 sessions) and the avoidable share (7.2%) matches the single-session estimate (8%); the pre-submit signal (D2a) is worth building.
+- Open decision 3: SOFT = 60K growth would fire in 78% of sessions, likely too noisy; 120K fires in 59%. The data suggests SOFT ≈ 120K and HARD just below the compaction point (window − first-call context ≈ 150K for a 250K window).
+- Open decision 6: a 250K window would compact in about half of all sessions; 16 compactions over 99 sessions today shows the 400K default rarely fires.
+
+## Review log
+
+- 2026-12-02, `architect` (independent, read-only; inspection only, no scripts or tests run), revision 1: **REQUEST CHANGES**, 8 findings. Revision 2 changes: (1) thresholds relative to the window, compact-boundary skip, "recommend then proceed" — D2c; (2) separate `context_nudge` hook, backward scan, logging — D2c; (3) Fable-capacity dependency, `modelSettings` entry, saving vs Opus high marked unknown — Context, D3; (4) `implementer-high` dropped, D5 reduced to a measured pilot; (5) raw and weighted numbers side by side — Context, D0; (6) committed measurement tool first — D0; (7) duplicate-Read instructions, per-target split for `agent-routing.md` — D1, D6; (8) source-side reduction and break-even criterion — D4. Also added from the review: statusline signal (D2a), idle-gap trigger (D2c), CLI-vs-app experiment (D7).
+- 2026-12-02, `architect` re-review of revision 2 (independent, read-only, inspection only; executed `claude-fable-5-2` / effort `medium`, confirmed from the subagent's API request parameters): **REQUEST CHANGES**. Revision-1 findings: 2, 3, 4, 6, 8 RESOLVED; 1, 5, 7 PARTIAL. New: N1 (high) idle-gap injection cannot avoid the re-write; N2 (medium) window-relative SOFT ignored the ~99K baseline; N3 (medium) 13–21% is a net saving, not a share; N4 (medium) `autonomy-policy.md:21` self-Read instruction missed; N5 (low) statusline idle signal unverified; N6 (low) reviewer counts did not reconcile.
+- Revision 3 changes: N1 → idle gap handled before submit (D2a marker; optional one-time gate, open decision 7), effect restated with break-even; N2 → growth-based thresholds, D2b window as baseline + room (~250K); N3 → gross 28–31% and net 13–21% labeled; N4 → `autonomy-policy.md:21` and whole `CLAUDE.md:63` in D1 with per-target handling; N5 → prerequisite fact 9 and idle re-render check; N6 → 29 of 39 on Opus, Fable n explained.
+- 2026-12-02, `architect` re-review of revision 3 (independent, read-only, inspection only; executed `claude-fable-5-2` / effort `medium`, confirmed from API request parameters): **APPROVE** for the design document. N1–N6 and revision-1 findings 1, 5, 7 all RESOLVED. Five non-blocking wording fixes, applied without a further review as the reviewer stated: F1 idle-gate state keyed per idle gap, block only after a successful state write, fail-open; F2 prerequisite fact 10 and `/` prompts excluded; F3 idle-gap cost ~12% vs ~8% avoidable; F4 `autonomy-policy.md:21–22` deleted from the shared source; F5 HARD text defined, "three layers". Also noted: `context_nudge` exclusion from the Codex target to be decided at implementation. The APPROVE covers the design only; it does not replace review of the implementation or user acceptance.
