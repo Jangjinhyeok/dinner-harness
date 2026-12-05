@@ -1,4 +1,4 @@
 # curation drift manifest — read by check.py. Re-bless: `py -3 check.py --update`.
 # claude_md_blessed_hash = content/instructions/CLAUDE.md at the last AGENTS.md curation.
-claude_md_blessed_hash = "01ec4f79f9883268da08daeaf723ebe43cb68513abba6ca8f18425b8999728bf"
+claude_md_blessed_hash = "7353e7678321c9cdd42b07e5d6fcd29a0d8c1e12a8845b58a490db133b20611f"
 blessed_at = "2026-12-05"

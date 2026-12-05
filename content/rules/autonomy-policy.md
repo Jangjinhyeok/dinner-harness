@@ -15,22 +15,18 @@ HIGH는 replication/RPC/net serialization, save/serialization format, live confi
 migration/schema, security(auth/crypto/trust/anti-cheat), public API/ABI, build/packaging pipeline,
 또는 큰 blast radius/비가역성을 가진 변경이다. 모호하면 HIGH로 다룬다.
 
-## 기본 경로의 시작·완료 보고
+## 기본 경로의 보고
 
 이 정책은 단일 inline 세션(Claude 또는 Codex)의 탐색·계획·구현·검증에도 적용한다. Two-CLI는 선택적 실행
 방식이며 정책 적용 조건이 아니다.
 
-시작 시 짧게 `Risk: LOW|HIGH / 근거: 영향·가역성 / 검증: 필수 검사·독립 검토 /
-수용 조건: 검증·검토·HIGH 사람 결과 수용`을 제시한다. 조사 중 위험이 바뀌면 근거와
-남은 조건을 갱신한다. 사소한 작업에 질문, HANDOFF 또는 Two-CLI를 강제하지 않는다.
-후속 요청은 바꾸는 코드(동작을 바꾸는 prompt·설정 포함) 영역이나 검증 방법이 달라지면
-Risk 줄을 다시 쓰고, 같은 영역의 재시도·값 조정과 HIGH 신호 없는 1~2줄·문서만의 수정은
-생략한다. 근거·수용 조건이 같으면 `Risk: LOW / 검증: …`으로 줄인다.
+HIGH 신호가 있으면 수정 전에(조사 중 드러나면 그때) 근거·필요한 검증·수용 조건을 사용자에게
+먼저 경고한다. 사소한 작업에 질문, HANDOFF 또는 Two-CLI를 강제하지 않는다.
 
-완료 보고 마지막 줄에 실제 증거로 `상태: 검증 PASS|FAIL|not_run(사유) / self-review
-이슈 없음|이슈 N개 / 독립 검토 PASS|FAIL|BLOCKED|not_run(사유) / 수용 수용|대기|해당 없음(LOW)`을
-쓰고 미완인 계획·구현은 앞에 붙인다. 이슈 내용은 본문에 쓴다. 계획 완료가 구현·검증·수용
-완료를 뜻하지 않는다.
+완료 보고 마지막 줄에 실제 증거로 `상태: Risk LOW|HIGH(근거) / 검증 PASS|FAIL|not_run(사유) /
+self-review 이슈 없음|이슈 N개 / 독립 검토 PASS|FAIL|BLOCKED|not_run(사유) / 수용 수용|대기|해당 없음(LOW)`을
+쓴다. 근거는 HIGH만 붙인다. 미완인 계획·구현은 앞에 붙이고 이슈 내용은 본문에 쓴다. 계획 완료가
+구현·검증·수용 완료를 뜻하지 않는다.
 계획만 요청되면 계획 검토 범위를 밝히고 구현·runtime 검증은 not_run 및 향후 필수
 조건으로 남긴다. HIGH 계획 결과도 독립 검토와 사람 수용이 필요하며 설계 검토는
 구현 후 독립 검토를 대체하지 않는다. 미충족 조건을 최종 보고에서 숨기지 않는다.
@@ -40,8 +36,7 @@ Risk 줄을 다시 쓰고, 같은 영역의 재시도·값 조정과 HIGH 신호
 사용자가 요청한 로컬 구현·검증은 재승인 없이 진행한다. 구현자는 프로젝트 기준의
 deterministic 검증과 self-review를 수행한다. 중요한 변경은 별도 context의 reviewer 1회를
 활용하고, HIGH에는 독립 검토와 사람의 결과 수용을 유지한다. 중요한 변경은 LOW라도
-여러 호출 지점이 의존하는 공유 로직·데이터 형식·수명/동시성을 바꾸거나 바뀐 분기를 검증으로
-직접 확인하지 못한 변경이며, 테스트·재현으로 확인한 값·heuristic 조정은 아니다. 추가 specialist는
+실행한 검증이 변경의 영향 범위를 직접 확인하지 못한 변경이다. 추가 specialist는
 실제로 다른 미해결 위험 축이 있을 때만 사용한다. 사전 challenge와 사후 review는 목적이 다르다.
 파일 수나 비단순 여부만으로 consult→challenge→jury를 강제하지 않는다.
 

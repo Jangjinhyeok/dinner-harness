@@ -81,8 +81,8 @@ class TestCodexInstallMigration(unittest.TestCase):
         self.assertIn("rules/agent-routing.md", primary)
         self.assertIn("`code-reviewer`", primary)
         self.assertTrue((self.dest / "rules/agent-routing.md").is_file())
-        for marker in ("rules/autonomy-policy.md", "Risk: LOW|HIGH", "근거:", "검증:",
-                       "수용 조건:", "REQUEST CHANGES", "재검토", "not_run", "사람의 결과 수용"):
+        for marker in ("rules/autonomy-policy.md", "HIGH 신호가 있으면 수정 전에", "`상태:` 줄",
+                       "Risk·검증", "REQUEST CHANGES", "재검토", "not_run", "사람의 결과 수용"):
             self.assertIn(marker, primary)
         for skill in ("autonomous-loop", "goal-driven-execution", "adversarial-review", "verification-loop"):
             path = self.dest / f"skills/{skill}/SKILL.md"
@@ -91,6 +91,14 @@ class TestCodexInstallMigration(unittest.TestCase):
         policy = (self.dest / "rules/autonomy-policy.md").read_text(encoding="utf-8")
         self.assertIn("prompt만으로 강제 집행했다고 주장하지 않는다", policy)
         self.assertIn("코드 의미를 분석해 잘못 선언된 LOW", policy)
+        self.assertIn("상태: Risk LOW|HIGH(근거)", policy)
+        self.assertIn("근거는 HIGH만 붙인다", policy)
+        self.assertIn("영향 범위를 직접 확인하지 못한", policy)
+        self.assertNotIn("Risk 줄을 다시 쓰고", policy)
+        for skill in ("autonomous-loop", "goal-driven-execution"):
+            text = (self.dest / f"skills/{skill}/SKILL.md").read_text(encoding="utf-8")
+            self.assertNotIn("Start with `Risk", text)
+            self.assertNotIn("start with `Risk", text)
         perf = (self.dest / "skills/perf-profile/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("Risk: [LOW/HIGH]", perf)
         self.assertNotIn("Risk: [Low/Med/High]", perf)

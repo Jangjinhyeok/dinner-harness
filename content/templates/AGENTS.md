@@ -29,7 +29,7 @@ Mark unavailable runtime validation not_run. Do not impose a universal coverage 
   HIGH includes replication/RPC/net serialization, save formats, live config, migration/schema,
   security, public API/ABI, build/packaging, large blast radius or irreversibility; ambiguity is HIGH.
   LOW is scoped, reversible local work.
-- Start with `Risk / rationale / verification / acceptance conditions`; update after new findings.
+- Warn before edits when HIGH signals exist; record the Risk class in the completion `상태:` line.
   Report planning, implementation, actual verification, independent review and human acceptance
   separately, including unmet conditions. Planning-only work leaves implementation/runtime checks
   not_run; a design review does not replace implementation review. Do not force questions on trivial work.

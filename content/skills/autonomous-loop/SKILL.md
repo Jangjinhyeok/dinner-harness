@@ -17,7 +17,7 @@ work directly when context-transfer/review cost is greater. Consider uncertainty
 verifiability and dependencies, not just file count. Record the choice briefly in the existing plan.
 Ordinary native delegation needs no HANDOFF or Two-CLI role switch. Assign ownership and do not
 duplicate the builder's implementation. Inspect returned changes and actual checks before integration.
-For nontrivial work, start with `Risk / rationale / verification / acceptance conditions`.
+Warn before edits when HIGH signals exist; record the Risk class in the completion `상태:` line.
 Risk is LOW/HIGH, distinct from Compute LOW/NORMAL/HIGH; this policy applies without Two-CLI.
 At completion report planning, implementation, actual checks, independent review and human
 acceptance separately, including unmet conditions. Planning alone leaves implementation/runtime
