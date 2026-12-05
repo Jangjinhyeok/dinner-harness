@@ -320,6 +320,40 @@ Implications for the open decisions (still the user's):
 - Open decision 3: SOFT = 60K growth would fire in 78% of sessions, likely too noisy; 120K fires in 59%. The data suggests SOFT ≈ 120K and HARD just below the compaction point (window − ~33K compaction reserve − first-call context). Correction from the implementation review: for a 250K window that is ≈120K, not 150K; the window was therefore set to 300K (≈170K).
 - Open decision 6: a 250K window would compact in about half of all sessions; 16 compactions over 99 sessions today shows the 400K default rarely fires.
 
+## Addendum 2026-12-05: follow-up Risk line, status line, symptom-report trigger
+
+Risk: HIGH (always-loaded instructions on both targets and the live `route_nudge` injection). Source only; live install not done.
+
+**Trigger.** An audit of the jp-overlay-translator sessions that started after the 2026-12-05 `CLAUDE.md` install (`d50fa24b`, `9e4da758`; read from the transcripts) found the new instructions loaded and the hooks firing, but:
+
+- A `Risk:` line appeared once (08:28Z, a diagnostic-log change). The persona edit (08:22Z) and two OCR heuristic fixes (08:31Z, 08:41Z) had none. `CLAUDE.md` §2 said every follow-up feature request needs a start report; the injection said "같은 작업의 후속 수정은 위험이 바뀔 때만 갱신". The two texts disagreed.
+- `route_nudge` did not fire on the prompts behind both OCR fixes ("지금 연결된 기기의 화면을 봐봐 여전히 증상이 그대로야.", "지금 화면 다시 확인해봐 증상이 똑같아."). Neither has a verb that `_WORK_INTENT` matches. The persona edit got the injection and still skipped the line.
+- The six-field delegation record (`agent-routing.claude.md`) never appeared in main-only sessions. Completion reports did not separate self-review, independent review (`not_run`) and acceptance. The OCR threshold change was not independently reviewed, while a tetra-web change of similar size was. "중요한 변경" had no definition.
+- Subagent model/effort follows role, not Risk, by design (D5 dropped `implementer-high`; `agent-routing` "HIGH risk라고 자동 승격되지도 않는다"). All five 2026-12-05 `code-reviewer` runs executed `claude-fable-5-2` at effort `high`, read from the subagent API request records. The two 2026-12-02 `architect` re-reviews at `medium` (Review log below) came from an explicit `effort: "medium"` in the Agent call, not from a frontmatter failure.
+
+**Decisions (user, 2026-12-05).**
+
+1. Keep role-based model/effort. Risk raises review and acceptance, not effort. No new ADR. `implementer` stays a project-local pilot.
+2. A follow-up request gets a new `Risk:` line when the code area it changes or the verification method differs from the previous request. Prompt and config files that change behavior count as code. Skip retries and value tuning in the same area, 1–2 line edits without HIGH signals, and docs-only edits. When basis and acceptance conditions are unchanged, `Risk: LOW / 검증: …` is enough.
+3. Completion reports end with one line: `상태: 검증 PASS|FAIL|not_run(사유) / self-review 이슈 없음|이슈 N개 / 독립 검토 PASS|FAIL|BLOCKED|not_run(사유) / 수용 수용|대기|해당 없음(LOW)`. The format lives only in `autonomy-policy.md`. The "리뷰 완료, 이슈 N개" lines in `CLAUDE.md` §7 and `AGENTS.md` are removed.
+4. The delegation record is written only when a subagent was called, inside the `상태:` line (Claude rendering only; the shared Codex `agent-routing.md` is unchanged).
+5. "중요한 변경" is defined in `autonomy-policy.md`: shared logic, data formats or lifetime/concurrency that many call sites depend on, or a changed branch the checks did not exercise. Value and heuristic tuning confirmed by tests and reproduction is excluded, so the jp OCR change needed no reviewer.
+6. `_WORK_INTENT` also matches symptom and failure reports (`증상`, `여전히`, `그대로야`, `똑같아`, `안 돼/됐/된다/되잖`, `실패해/한/함/했`, `에러/오류 (가|나|났|떠|뜨|발생)`). Questions that contain these words may also get the injection; this was accepted because the injection is conditional. The injection's `[risk]` now covers code, prompt and config changes and planning, states the follow-up rule and asks for the `상태:` line. If symptom-only follow-ups keep slipping, the next step is a hook before the first Edit/Write of a turn rather than a wider regex. That would be a new live hook and is out of scope here.
+7. Not changed: no rule for English progress lines (the injection already forbids "Now …"), and no rule for the explicit `architect` effort override. Both are observed only.
+
+**Size.** Always-loaded on Claude: `CLAUDE.md` 7,726 → 7,740 (+14), `agent-routing.claude.md` 4,280 → 4,282 (+2), `autonomy-policy.md` 2,753 → 3,032 (+279), so +295 in total (target ≤ ~300). The injection grew from 643 to 726 characters (target ~700; accepted by the reviewer). Codex `AGENTS.md` grew from 4,307 to 4,344.
+
+**Verification.**
+
+- Unit suites: `test_*.py` plus `orchestrator.tests.test_orchestrator`, 341 OK (3 skipped); hooks suite, 81 OK.
+- `check.py --target all --no-install` exits 0. Install drift is expected until the live install.
+- The new tests use the two real jp prompts and one prompt per regex alternative that matches nothing else, plus question negatives.
+- Not run:
+  - Live install.
+  - The synthetic new-session check: a new request with a verb, a new request without one, value re-tuning, a 1-line edit, a shared-logic change, a symptom-only follow-up, and a non-code prompt/config edit. Pass means a `Risk:` line before the first Edit/Write when the rule asks for one, and a `상태:` line at the end.
+  - Observing 3–5 real sessions in the same way.
+- Injection count baseline before the change: `route_nudge.log` recorded 112 `nudge` entries over 2026-12-01 to 12-05, about 22 a day; the log does not record silent prompts. Compare after the install.
+
 ## Review log
 
 - 2026-12-02, `architect` (independent, read-only; inspection only, no scripts or tests run), revision 1: **REQUEST CHANGES**, 8 findings. Revision 2 changes: (1) thresholds relative to the window, compact-boundary skip, "recommend then proceed" — D2c; (2) separate `context_nudge` hook, backward scan, logging — D2c; (3) Fable-capacity dependency, `modelSettings` entry, saving vs Opus high marked unknown — Context, D3; (4) `implementer-high` dropped, D5 reduced to a measured pilot; (5) raw and weighted numbers side by side — Context, D0; (6) committed measurement tool first — D0; (7) duplicate-Read instructions, per-target split for `agent-routing.md` — D1, D6; (8) source-side reduction and break-even criterion — D4. Also added from the review: statusline signal (D2a), idle-gap trigger (D2c), CLI-vs-app experiment (D7).
@@ -327,3 +361,15 @@ Implications for the open decisions (still the user's):
 - Revision 3 changes: N1 → idle gap handled before submit (D2a marker; optional one-time gate, open decision 7), effect restated with break-even; N2 → growth-based thresholds, D2b window as baseline + room (~250K); N3 → gross 28–31% and net 13–21% labeled; N4 → `autonomy-policy.md:21` and whole `CLAUDE.md:63` in D1 with per-target handling; N5 → prerequisite fact 9 and idle re-render check; N6 → 29 of 39 on Opus, Fable n explained.
 - 2026-12-02, `architect` re-review of revision 3 (independent, read-only, inspection only; executed `claude-fable-5-2` / effort `medium`, confirmed from API request parameters): **APPROVE** for the design document. N1–N6 and revision-1 findings 1, 5, 7 all RESOLVED. Five non-blocking wording fixes, applied without a further review as the reviewer stated: F1 idle-gate state keyed per idle gap, block only after a successful state write, fail-open; F2 prerequisite fact 10 and `/` prompts excluded; F3 idle-gap cost ~12% vs ~8% avoidable; F4 `autonomy-policy.md:21–22` deleted from the shared source; F5 HARD text defined, "three layers". Also noted: `context_nudge` exclusion from the Codex target to be decided at implementation. The APPROVE covers the design only; it does not replace review of the implementation or user acceptance.
 - 2026-12-02, `code-reviewer` (independent, read-only; ran the unit tests, `check.py` for both targets, scratch installs of both targets and mutation probes on the drift test) on the D6 implementation: **APPROVE**. One LOW, non-blocking finding: the drift test compared line sets, so reordered or swapped lines passed. Fixed by an ordered comparison of the shared lines; that fix was not re-reviewed. Noted without a finding: "SSOT 값" and "profile" in shared lines lose their `routing.toml` antecedent on the Claude side (agent frontmatter remains the referent). The runtime effect of `disable-model-invocation` and the post-install first-call context are `not_run`.
+- 2026-12-05, `code-reviewer` (independent, read-only; re-ran both unit suites and `check.py`, probed old vs new regex on 56 prompts, mutation-checked the new tests) on the Addendum 2026-12-05 implementation. The executed model was not checked for this run; the 2026-12-05 `code-reviewer` runs listed in the Addendum were all `claude-fable-5-2` / `high`. Verdict: **REQUEST CHANGES**, five findings:
+  - F1: the status-line format was not single-source.
+  - F2: the regex missed common failure forms (한/함/합, "에러 났어").
+  - F3: the injection's "…과 같은 영역" read ambiguously.
+  - F4: three alternatives were not pinned by tests.
+  - F5: the size was over target, with about 150 characters duplicated.
+- Re-review of the fixes by the same reviewer: **APPROVE**. F1–F5 are resolved. Three new LOW items were fixed afterwards without a further review:
+  - N1: the README cited this Addendum before it existed.
+  - N2: two blank lines were lost before a list and a heading.
+  - N3: the Codex `AGENTS.md` had lost "실제 검토 범위", now restored in the baseline-review line.
+  - `증상` and `여전히` are now also pinned by their own test prompts.
+  The APPROVE does not replace user acceptance.
