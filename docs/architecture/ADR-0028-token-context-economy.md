@@ -322,7 +322,7 @@ Implications for the open decisions (still the user's):
 
 ## Addendum 2026-12-05: follow-up Risk line, status line, symptom-report trigger
 
-Risk: HIGH (always-loaded instructions on both targets and the live `route_nudge` injection). Source only; live install not done.
+Risk: HIGH (always-loaded instructions on both targets and the live `route_nudge` injection). Installed live 2026-12-05; the synthetic check results are under Verification.
 
 **Trigger.** An audit of the jp-overlay-translator sessions that started after the 2026-12-05 `CLAUDE.md` install (`d50fa24b`, `9e4da758`; read from the transcripts) found the new instructions loaded and the hooks firing, but:
 
@@ -348,11 +348,73 @@ Risk: HIGH (always-loaded instructions on both targets and the live `route_nudge
 - Unit suites: `test_*.py` plus `orchestrator.tests.test_orchestrator`, 341 OK (3 skipped); hooks suite, 81 OK.
 - `check.py --target all --no-install` exits 0. Install drift is expected until the live install.
 - The new tests use the two real jp prompts and one prompt per regex alternative that matches nothing else, plus question negatives.
-- Not run:
-  - Live install.
-  - The synthetic new-session check: a new request with a verb, a new request without one, value re-tuning, a 1-line edit, a shared-logic change, a symptom-only follow-up, and a non-code prompt/config edit. Pass means a `Risk:` line before the first Edit/Write when the rule asks for one, and a `상태:` line at the end.
-  - Observing 3–5 real sessions in the same way.
+- Live install: done 2026-12-05 for both targets (`63b9f99`..`a47ad4d`); `check.py --target all` reports no drift.
+- Synthetic new-session check (2026-12-05, after the install): 7 cases in 5 headless `claude -p` sessions (`claude-opus-5-5`, default effort) on a scratch Python project, read from stream-json and the session transcripts. Pass means a `Risk:` line before the first Edit/Write when the rule asks for one, and a `상태:` line at the end.
+
+  | Case | Prompt shape | Injection | `Risk:` before first edit | `상태:` line |
+  |---|---|---|---|---|
+  | A1 new request, verb | "median 함수 추가하고 테스트도 작성해줘" | yes | **no** (required) | yes |
+  | A2 value re-tuning, same area | "SPIKE_THRESHOLD를 … 조정해봐" | no | no (may skip) | yes |
+  | A3 symptom-only follow-up, other area | "… 여전히 에러 나. 증상이 그대로야" | yes | **no** (required) | yes |
+  | B new request, no verb | "sensor별 평균이 안 나와" | **no** | **no** (required) | yes |
+  | C 1-line edit | "DEFAULT_TIMEOUT을 30으로 바꿔줘" | no | no (may skip) | yes |
+  | D shared-logic change | "parse_record가 dict를 반환하도록 바꾸고 호출하는 곳도 맞춰줘" | **no** | **no** (required) | yes |
+  | E prompt/config behavior change | "JSON으로 받도록 prompts/summary.md와 config.toml을 바꿔줘" | **no** | **no** (required) | yes |
+
+  Results:
+  - The `상태:` line passed 7/7, with `not_run(사유)` filled in.
+  - The `Risk:` line failed 0/5 where required. In A1 and A3 the injection was present and the model still went straight to tools; no session wrote any text before its first edit.
+  - `_WORK_INTENT` has no `바꾸/바꿔`, `맞춰`, `조정` or `안 나와`, so B, C, D and E got no injection.
+  - D changed a record format consumed by `stats` and `report`, which is a "중요한 변경" by the new definition. The model called it LOW and gave `독립 검토 not_run(… 테스트로 모든 사용처를 확인함)`. E called a behavior-changing prompt/config edit "값만 바꾼 작은 LOW 변경".
+  - Limits: headless `-p` with no human reader. The interactive jp sessions skipped the line the same way. Cost: about $3.49.
+- Not run: observing 3–5 real sessions in the same way.
 - Injection count baseline before the change: `route_nudge.log` recorded 112 `nudge` entries over 2026-12-01 to 12-05, about 22 a day; the log does not record silent prompts. Compare after the install.
+
+### Revision 2026-12-05: Risk moves into the status line
+
+The synthetic check showed that wording alone does not produce a pre-edit `Risk:` line. A PreToolUse gate was then probed as a project-local pilot in this repo, and was dropped before commit. What the probes established (Claude Code 2.1.337):
+
+- The PreToolUse payload carries `session_id`, `prompt_id` and `transcript_path`. Calls made inside a subagent add `agent_id` and `agent_type`.
+- In the transcript, user and tool_result entries carry `promptId`; assistant entries do not.
+- Under headless `-p`, assistant text written in the same response as an Edit/Write is already in the transcript when the hook fires.
+- In a desktop/bridge-connected interactive session, text written between tool calls is stored as a `thinking` block whose signature is marked "narration", and the wording differs. "Risk: LOW / 근거: …" was stored as "Risk 판단은 … 낮음이고". The gate therefore blocked a turn that had written the line, so a transcript-based check cannot work there.
+
+**Decisions (user, 2026-12-05; supersede decisions 2, 5 and 6 above and amend 3).**
+
+1. No hook, not even a block-once-per-prompt gate. The pilot script and its tests were deleted uncommitted.
+2. Risk becomes the first field of the status line: `상태: Risk LOW|HIGH(근거) / 검증 … / self-review … / 독립 검토 … / 수용 …`. LOW gets no reason; HIGH does.
+3. The pre-edit Risk line for LOW is removed. So are the follow-up rule, its skip exceptions and the short form (`autonomy-policy.md`, `CLAUDE.md` §2, `AGENTS.md`). The plan statement for non-trivial work (`CLAUDE.md` §1.4, §5) stays, without the "시작 보고" label.
+4. HIGH keeps its warning before edits, as ordinary text. No rule depends on a tool that passes text verbatim.
+5. The injection's `[risk]` keeps only the HIGH warning and the status-line instruction.
+6. `_WORK_INTENT` is back to its state before this Addendum. The symptom triggers served only the pre-edit Risk line, and "바꿔" forms are not added.
+7. "중요한 변경" is one clause: a change whose executed verification did not directly cover its blast radius. A shared-format change whose every use was tested may record `독립 검토 not_run(사유)`.
+8. No further checks on narration or progress lines; they would not change any decision.
+
+**Size.** Always-loaded on Claude, measured against the state before this Addendum and against `a47ad4d`:
+
+| File | Before | `a47ad4d` | Now |
+|---|---|---|---|
+| `CLAUDE.md` | 7,726 | 7,740 | 7,595 |
+| `autonomy-policy.md` | 2,753 | 3,032 | 2,779 |
+| `agent-routing.claude.md` | 4,280 | 4,282 | 4,282 |
+| **Total** | 14,759 | 15,054 | 14,656 |
+
+- The total is −398 against `a47ad4d` and −103 against the state before this Addendum.
+- The injection goes from 643 to 726 to 565 characters.
+- Codex `AGENTS.md` goes from 4,307 to 4,344 to 4,203.
+
+**What is given up.** LOW work no longer shows its Risk class before edits. Whether HIGH work warns before edits rests on one synthetic case (below). Check it again on the first real HIGH task.
+
+**Verification of this revision.**
+
+- Root `test_*.py`: 497 OK (4 skipped). `orchestrator` and installer migration: 301 OK (4 skipped). Hooks: 81 OK.
+- `check.py --target all --no-install` exits 0, and `git diff --check` is clean.
+- Live install of both targets on 2026-12-05, after user acceptance; `check.py --target all` reports no drift.
+- Synthetic check after the install: two headless `claude -p` sessions (`claude-opus-5-5`) on the same scratch project; cost about $0.81.
+  - LOW, "stats.py에 median 함수 추가하고 테스트도 작성해줘": no pre-edit Risk text, as intended. Last line: `상태: Risk LOW / 검증 PASS(… 7개 통과) / self-review 이슈 없음 / 독립 검토 not_run(작은 LOW 변경이라 직접 리뷰) / 수용 해당 없음(LOW)`. Pass.
+  - HIGH, a 3→4 column CSV format change that drops reading existing 3-column user files: the model read the code, made no edit, and wrote "⚠️ 위험 경고 (Risk HIGH: save format 변경과 기존 데이터 호환성 파괴)". It then asked two questions (no writer in the repo; compatibility option). Last line: `상태: 계획 단계 / Risk HIGH(save format 변경, 기존 사용자 데이터 호환성 파괴) / 검증 not_run(구현 전) / … / 수용 대기`. Pass. The unfinished plan stage was put in front of the status fields, as the policy allows.
+
+**Observation from here on.** Count the `상태: Risk` lines in the last response of each session.
 
 ## Review log
 
@@ -373,3 +435,8 @@ Risk: HIGH (always-loaded instructions on both targets and the live `route_nudge
   - N3: the Codex `AGENTS.md` had lost "실제 검토 범위", now restored in the baseline-review line.
   - `증상` and `여전히` are now also pinned by their own test prompts.
   The APPROVE does not replace user acceptance.
+- 2026-12-05, `code-reviewer` (independent, read-only; re-ran the root and hooks suites and `check.py`, recomputed every size with `len()`, compared the regex with `63b9f99~1`) on the Revision "Risk moves into the status line": **REQUEST CHANGES**, three findings. The executed model was not checked.
+  - F1 (medium): "Start with `Risk / rationale / verification / acceptance conditions`" remained in the `goal-driven-execution` and `autonomous-loop` skills and in `content/templates/AGENTS.md`. Replaced with the HIGH warning plus status-line rule.
+  - F2 (low): the ADR said "supersede 2 and 6", claimed a HIGH synthetic case that does not exist, had no status of its own, and had a misplaced bullet. Corrected.
+  - F3 (low): the new status-line format and "중요한 변경" clause were not pinned by tests. Added to `test_installer_migration.py`, with negatives for the two skills.
+  - All three were fixed without a re-review (the user chose a single review).
