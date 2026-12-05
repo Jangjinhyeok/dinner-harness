@@ -453,7 +453,7 @@ def do_update():
         "# claude_md_blessed_hash = content/instructions/CLAUDE.md at the last AGENTS.md curation.\n"
         f'claude_md_blessed_hash = "{h}"\n'
         f'blessed_at = "{blessed_at}"\n',
-        encoding="utf-8")
+        encoding="utf-8", newline="\n")
     print(f"re-blessed CLAUDE.md hash → curation.toml ({h[:16]}…, blessed_at={blessed_at})")
 
 

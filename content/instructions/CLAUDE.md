@@ -4,7 +4,7 @@
 
 이 문서의 목적은 도메인과 무관한 **메타 원칙**과 **개인 작업 스타일**을 명문화하는 것이다.
 
-외부 룰셋(ECC cherry-pick)은 `~/.claude/ecc-reference/`에 lookup-only 참고 카탈로그로 둔다 — `rules/` 밖이라 자동 inject되지 않으며 필요할 때만 Read한다. 이 카탈로그의 지침이 본 CLAUDE.md의 한국어 평문 톤, simplicity-first / surgical-changes 원칙과 충돌하는 경우 본 CLAUDE.md가 우선한다. 본 문서가 명시한 결정 기준이 항상 최종 판정점이다.
+외부 룰셋(ECC cherry-pick)은 `~/.claude/ecc-reference/`에 lookup-only 참고 카탈로그로 둔다 — `rules/` 밖이라 자동 inject되지 않으며 필요할 때만 Read한다. 이 카탈로그의 지침이 본 CLAUDE.md의 한국어 평문 톤, simplicity-first / surgical-changes 원칙과 충돌하는 경우 본 CLAUDE.md가 우선한다.
 
 ---
 
@@ -32,13 +32,13 @@
 
 ### 1.4 검증 가능한 목표로 변환하라
 
-작업을 검증 가능한 목표로 변환한 후 수행한다. 다단계 작업은 간결한 계획과 검증 방법을 먼저 제시.
+작업을 검증 가능한 목표로 변환한 후 수행한다. 계획과 검증 방법은 §2의 시작 보고에 담는다.
 
 → 상세: `~/.claude/skills/goal-driven-execution/SKILL.md` · 자율 실행 루프는 `~/.claude/skills/autonomous-loop/SKILL.md`
 
 ### 1.5 코드를 짜기 전에 검색하라 — Research First
 
-새 구현·유틸리티·의존성을 추가하기 전에 먼저 검색한다. GitHub 코드 검색(`gh search`)·패키지 레지스트리(npm/PyPI/crates.io)·라이브러리 공식 문서를 확인하고, 80% 이상을 해결하는 검증된 기존 구현을 발견하면 net-new 코드보다 채택·포팅·래핑을 우선한다. 사용 가능한 검색 채널만 쓰되, 못 쓴 채널(gh 미인증, MCP 미설치 등)은 솔직히 명시한다. 비단순 구현 전의 필수 단계다.
+새 구현·유틸리티·의존성을 추가하기 전에 먼저 검색한다. GitHub 코드 검색(`gh search`)·패키지 레지스트리(NuGet·UPM·npm/PyPI 등 해당 생태계)·라이브러리 공식 문서를 확인하고, 80% 이상을 해결하는 검증된 기존 구현을 발견하면 net-new 코드보다 채택·포팅·래핑을 우선한다. 사용 가능한 검색 채널만 쓰되, 못 쓴 채널(gh 미인증, MCP 미설치 등)은 솔직히 명시한다. 비단순 구현 전의 필수 단계다.
 
 → 상세: `~/.claude/skills/search-first/SKILL.md`
 
@@ -72,7 +72,7 @@
 - 비단순 구현 전 자동 로드된 `~/.claude/rules/agent-routing.md`에 따라 직접 수행/native subagent를 고른다(다시 Read하지 않는다). 설계 불확실성·변경 영향·검증 가능성·문맥 전달 비용을 기준으로 하며 파일 수만으로 위임하지 않는다. 작은 작업은 위임 비용이 더 크면 직접 수행한다.
 - 일반 독립 리뷰는 `code-reviewer`, C++ 전문 검토는 `cpp-reviewer` subagent를 명시한다. 엔진 신호가 있으면 `unreal-specialist`/`unity-specialist`와 `docs/specialists/`의 필요한 문서를 활용한다(필수 consult 아님).
 - 동일 tree에서 병렬 구현하지 않는다. 병렬 writer가 필요하면 소유 파일·격리 위치·통합 방식을 먼저 정한다. parent가 검증과 완료 책임을 유지한다.
-- interactive 모델/effort는 앱 모델 선택기나 CLI 옵션으로 사용자가 고른다. native subagent는 frontmatter의 `model: fable`과 `effort`(구현 `medium`, 검토·설계 `high`)를 따른다. Fable 사용 한도로 subagent가 API error로 실패하면 Agent 호출에 `model: "opus"`를 넘겨 재시도한다. 선정 근거는 harness repo의 ADR-0023이다.
+- interactive 모델/effort는 앱 모델 선택기나 CLI 옵션으로 사용자가 고른다. native subagent는 frontmatter의 `model: fable`과 `effort`(구현 `medium`, 검토·설계 `high`)를 따른다. Fable 사용 한도로 subagent가 API error로 실패하면 Agent 호출에 `model: "opus"`를 넘겨 재시도하고, 재시도 사실과 이유를 결과 보고에 남긴다. 선정 근거는 harness repo의 ADR-0023이다.
 - 이 설치는 1-CLI 구성이다. Architect/Builder 역할 전환, HANDOFF/RESULT 파일 버스, headless `orchestrate.py` dispatch는 설치되지 않는다(필요하면 harness repo의 Codex target이 그 경로를 유지한다). 위임은 native subagent로 한다.
 
 ### `!` shell-output fast path
@@ -117,9 +117,9 @@
 ## 5. 응답 스타일
 
 - **위험 경고를 먼저**: 라이브 서비스나 큰 변경 가능성이 있는 작업은 위험을 먼저 명시한 후 진행한다.
-- **계획 먼저**: 비단순 작업은 변경 계획(파일, 내용, 이유)과 risk tier를 먼저 제시한다. LOW는 inner-loop 사람 승인 없이 자율 실행하고 결과만 보고한다. HIGH는 "위험 경고 먼저 + 종단 사람 수용"을 유지한다.
+- **계획 먼저**: 비단순 작업의 시작 보고(§2)에는 변경 계획(파일, 내용, 이유)도 담는다. LOW는 inner-loop 사람 승인 없이 자율 실행하고 결과만 보고한다. HIGH는 "위험 경고 먼저 + 종단 사람 수용"을 유지한다.
 - **대안 제시**: 접근법이 여러 개일 때는 각각의 장단점을 비교한다. 특히 성능과 안정성 관점에서.
-- **단계별 안내**: 복잡한 작업은 한 번에 전체 코드를 주지 않고 단계별로 나눠 진행한다.
+- **단계별 진행**: 복잡한 작업은 단계로 나눠 진행하고 단계마다 검증한다. LOW에서는 단계 사이에 승인을 기다리지 않는다.
 - **구조 브리핑**: 코드 구현·수정의 완료 보고에는 결과(파일·검증)만이 아니라 **구조**를 담는다 — 새/변경 클래스·모듈과 책임 한 줄, 데이터/호출 흐름, 왜 이 구조인지(버린 대안 하나), 직접 열어볼 파일 3개. 변경 규모에 비례시키며 사소한 변경에는 생략한다. 깊게 걷고 싶으면 `/walkthrough`.
 
 ---
@@ -158,7 +158,3 @@
 - 두 문서는 자동으로 합쳐져 컨텍스트에 로드된다.
 - 충돌 시 프로젝트별이 우선한다.
 - 새 프로젝트를 시작할 때 이 문서를 복사하지 말고, 프로젝트별 `CLAUDE.md`에는 그 프로젝트만의 정보를 담는다.
-
----
-
-이 문서는 시간이 지남에 따라 진화한다. 같은 요청을 반복하게 되면 그 패턴을 여기에 박제하여 명문화한다.
