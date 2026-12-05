@@ -782,39 +782,21 @@ class TestDefaultSessionRouting(unittest.TestCase):
         self.assertIn("세션 끝까지 한국어", message)
         self.assertIn("짧은 진행 문장", message)
 
-    def test_default_nudge_asks_for_risk_line_before_first_edit(self):
+    def test_default_nudge_warns_on_high_and_asks_for_status_line(self):
         message, _ = route_nudge.message_for_prompt("Fix a typo in this document.")
         self.assertIn("[risk]", message)
-        self.assertIn("늦어도 첫 파일 수정 전에", message)
-        self.assertIn("Risk: LOW|HIGH / 근거 / 검증 / 수용 조건", message)
-        self.assertIn("HIGH 신호가 없는 1~2줄", message)
-        self.assertIn("코드·prompt·설정을 바꾸거나 계획하는 요청", message)
-        self.assertIn("같은 영역의 재시도·값 조정과 HIGH 신호가 없는 1~2줄 수정은 생략", message)
-        self.assertIn("검증 방법이 달라진 후속 요청이면 다시 쓴다", message)
-        self.assertNotIn("위험이 바뀔 때만 갱신", message)
-
-    def test_default_nudge_asks_for_status_line(self):
-        message, _ = route_nudge.message_for_prompt("Fix a typo in this document.")
-        self.assertIn("완료 보고 끝에 `상태:` 줄", message)
+        self.assertIn("수정 전에 먼저 경고", message)
+        self.assertIn("독립 리뷰와 사용자 수용 전에는 완료라고 하지 않는다", message)
+        self.assertIn("완료 보고 끝에 `상태: Risk …` 줄", message)
         self.assertIn("not_run(사유)", message)
+        # ADR-0028 Addendum 2026-12-05: no pre-edit Risk line for LOW any more.
+        self.assertNotIn("Risk: LOW|HIGH / 근거", message)
+        self.assertNotIn("늦어도 첫 파일 수정 전에", message)
 
-    def test_symptom_report_without_a_verb_gets_the_route(self):
-        # Real follow-up prompts (jp-overlay-translator, 2026-12-05) that led to code edits.
-        for prompt in ("지금 연결된 기기의 화면을 봐봐 여전히 증상이 그대로야.",
-                       "지금 화면 다시 확인해봐 증상이 똑같아.",
-                       "번역 버튼 눌러도 지금 실패하는데",
-                       "relay 연결이 안 돼"):
-            with self.subTest(prompt=prompt):
-                self.assertIsNotNone(route_nudge.message_for_prompt(prompt))
-        # One prompt per alternative that matches on nothing else.
-        for prompt in ("같은 증상이야", "여전히 그래",
-                       "아까랑 똑같아", "값이 그대로네", "저장하면 에러 나", "로그인 화면에서 오류 떠",
-                       "아직도 안 되잖아", "빌드가 또 실패함", "테스트 실패한다"):
-            with self.subTest(prompt=prompt):
-                self.assertIsNotNone(route_nudge.message_for_prompt(prompt))
-
-    def test_questions_with_symptom_words_stay_read_only(self):
-        for prompt in ("이거랑 똑같은 함수 있어?", "에러 메시지 뜻이 뭐야?"):
+    def test_symptom_report_without_a_verb_stays_silent(self):
+        # The symptom triggers added earlier on 2026-12-05 served only the dropped
+        # pre-edit Risk line and were reverted (ADR-0028 Addendum 2026-12-05).
+        for prompt in ("지금 연결된 기기의 화면을 봐봐 여전히 증상이 그대로야.", "relay 연결이 안 돼"):
             with self.subTest(prompt=prompt):
                 self.assertIsNone(route_nudge.message_for_prompt(prompt))
 

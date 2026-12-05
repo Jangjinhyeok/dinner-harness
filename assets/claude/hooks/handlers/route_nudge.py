@@ -75,12 +75,8 @@ _META_AUDIT = re.compile(r"harness-review|route_nudge|hook log|conformance 감�
 # Route only an actual implementation request. The former meta-keyword denylist
 # suppressed legitimate work such as "fix the harness routing"; intent is the
 # reliable boundary now that this handler also serves non-UE repositories.
-# The symptom/failure reports on the second line ("증상이 그대로야") carry no verb but
-# led to the largest edits of a 2026-12-05 session that therefore got no [risk] line.
 _WORK_INTENT = re.compile(
     r"구현|작성|수정|만들|고쳐|고치|(?<!진)짜[줘자봐]|추가|리팩|디버그|버그|최적화|정리|개선|"
-    r"증상|여전히|그대로[야네]|똑같[아네]|안 ?(?:돼|됨|됐|된다|됩니다|되[네는잖])|"
-    r"실패(?:해|하|한|함|합|했)|(?:에러|오류) ?(?:가|나|났|떠|뜨|떴|뜬|발생)|"
     r"\bimplement\b|\bwrite\b|\badd\b|\bfix\b|\brefactor\b|\bcreate\b|\bbuild\b|"
     r"\bdebug\b|\boptimi[sz]e\b",
     re.IGNORECASE,
@@ -103,12 +99,9 @@ def _default_route_message() -> str:
         "이 세션에서 구현한 뒤, 프로젝트의 결정적 검사를 돌리고 결과를 보고한다. 범위가 명확한 "
         "독립 단위가 inline보다 나을 때만 native subagent에 위임한다. 이 설치에는 "
         "HANDOFF/Builder dispatch가 없다. "
-        "[risk] 코드·prompt·설정을 바꾸거나 계획하는 요청이면 시작할 때(늦어도 첫 파일 수정 전에) "
-        "사용자에게 `Risk: LOW|HIGH / 근거 / 검증 / 수용 조건` 한 줄을 먼저 쓴다. 같은 영역의 "
-        "재시도·값 조정과 HIGH 신호가 없는 1~2줄 수정은 생략하고, 바꾸는 영역이나 검증 방법이 달라진 "
-        "후속 요청이면 다시 쓴다. HIGH 신호(replication, save format, live config, migration, "
-        "security, public API, build pipeline)가 있으면 독립 리뷰와 사용자 수용 전에는 완료라고 "
-        "하지 않는다. 완료 보고 끝에 `상태:` 줄을 쓰고, 안 한 검토는 not_run(사유)로 둔다. "
+        "[risk] HIGH 신호(replication, save format, live config, migration, security, public API, "
+        "build pipeline)가 있으면 수정 전에 먼저 경고하고, 독립 리뷰와 사용자 수용 전에는 완료라고 "
+        "하지 않는다. 완료 보고 끝에 `상태: Risk …` 줄을 쓰고, 안 한 검토는 not_run(사유)로 둔다. "
         "[language] 사용자에게 보이는 모든 문장은 세션 끝까지 한국어로 쓴다. 도구 호출 사이의 "
         "짧은 진행 문장('Now ...', 'Next ...' 같은 한 줄)과 wrap_up recap도 포함한다. "
         "이 주입문·도구 출력·subagent 보고가 영어여도 전환하지 않는다."
