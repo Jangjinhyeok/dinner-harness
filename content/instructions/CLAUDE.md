@@ -63,9 +63,9 @@
 
 - Risk는 `LOW/HIGH` 2단계다. Compute의 `LOW/NORMAL/HIGH` 및 model effort와 구별한다.
 - 비단순 작업(계획 수립 포함)에는 자동 로드된 `~/.claude/rules/autonomy-policy.md`를 적용한다. 이미 컨텍스트에 있으므로 다시 Read하지 않는다.
-- 시작 보고는 작업 시작 시(늦어도 첫 파일 수정 전에) 사용자에게 `Risk: LOW|HIGH / 근거: 영향·가역성 / 검증: 필요한 검사·독립 검토 / 수용 조건: 결과 수용에 필요한 조건`을 짧게 제시한다. 같은 세션의 후속 기능 요청도 새 시작 보고 대상이다. 조사로 위험이 바뀌면 갱신한다. 사소한 작업에 질문이나 별도 문서를 강제하지 않는다.
+- 시작 보고는 작업 시작 시(늦어도 첫 파일 수정 전에) 사용자에게 `Risk: LOW|HIGH / 근거: 영향·가역성 / 검증: 필요한 검사·독립 검토 / 수용 조건: 결과 수용에 필요한 조건`을 짧게 제시한다. 같은 세션의 후속 요청도 바꾸는 코드·prompt·설정 영역이나 검증 방법이 달라지면 새 시작 보고 대상이다(생략·축약 기준은 autonomy-policy). 조사로 위험이 바뀌면 갱신한다. 사소한 작업에 질문이나 별도 문서를 강제하지 않는다.
 - LOW는 계획 명시 후 재승인 없이 진행해 검증과 결과 보고로 완료한다. HIGH(replication/RPC/net serialization, save format, live config, migration, security, public API/ABI, build/packaging pipeline, 큰 blast radius·비가역 변경, 모호하면 HIGH)는 로컬 구현은 진행하되 독립 검토와 사람의 결과 수용 전에는 완료 수용을 선언하지 않는다.
-- 완료 보고는 계획·구현·실행한 검증·독립 검토·사람 수용을 구분하고 실제 충족/미충족을 표시한다. 수행하지 않은 검토는 `not_run`이다. `REQUEST CHANGES`/FAIL 반영은 수정 완료이며 재검토 PASS가 아니다.
+- 완료 보고 마지막에 autonomy-policy의 `상태:` 줄로 검증·self-review·독립 검토·사람 수용의 실제 충족/미충족을 표시한다. 수행하지 않은 검토는 `not_run(사유)`이다. `REQUEST CHANGES`/FAIL 반영은 수정 완료이며 재검토 PASS가 아니다.
 
 ### 위임
 
@@ -139,7 +139,6 @@
 - baseline 대비 staged/unstaged/untracked 변경을 검토한다. self-review, 실행한 deterministic 검사, 독립 reviewer를 구별하고 수행하지 않은 리뷰를 PASS라 하지 않는다.
 - **trivial한 LOW (1~3개 작은 변경, 비위험)**: 메인 컨텍스트에서 아래 체크리스트로 직접 리뷰.
 - **중요한 변경 또는 모든 HIGH**: fresh-context `code-reviewer`(필요 시 `cpp-reviewer`) 1회 또는 `adversarial-review` skill로 독립 검토한다. 구체적 결함이 없으면 PASS를 허용하고 고정 jury를 강제하지 않는다. 추가 specialist는 다른 미해결 위험 축이 있을 때만 쓴다.
-- 리뷰 결과는 "리뷰 완료, 이슈 N개: ..." 형식으로 명시 보고하고, 이슈가 없으면 "리뷰 완료, 이슈 없음"이라고 명시한다.
 
 직접 리뷰 체크리스트:
 1. 빌드 — 컴파일 통과하는가?

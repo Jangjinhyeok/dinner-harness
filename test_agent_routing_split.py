@@ -35,7 +35,8 @@ CODEX_ONLY = {
     "서버 과금 확인은 별개이며, 실제 실행 model을 확인할 수 없으면 요청 설정만 확인됐다고 쓴다.",
 }
 
-# Claude-only rewrites of mixed lines above (same rule, without the Codex/headless part).
+# Claude-only rewrites of mixed lines above (same rule, without the Codex/headless part),
+# plus the delegation-record line, which the Claude target narrows to subagent calls only.
 CLAUDE_ONLY = {
     "이미 승인된 구현의 위임에 매번 새 승인을 요구하지 않지만,",
     "main의 interactive 모델 선택은 별개이며 위임 때문에 변경하지 않는다.",
@@ -44,7 +45,7 @@ CLAUDE_ONLY = {
     "HIGH risk라고 자동 승격되지도 않는다. 필요한 compute와 agent 설정이 맞지 않으면 main에서 직접 수행한다.",
     "호출 도구가 명시 override를 지원할 때만 SSOT 값과 기존 risk 정책을",
     "관찰은 기존 native UI/tools와 subagent 실행 메타데이터를 사용한다.",
-    "기존 계획/결과 보고에 `경로(main/native) / Risk / 호출 역할 / 요청 model·effort / 선택 이유 / 확인된 실행 model`을 짧게 남긴다.",
+    "subagent를 호출했으면 결과 보고 `상태:` 줄의 해당 칸 괄호에 `호출 역할 / 요청 model·effort / 선택 이유 / 확인된 실행 model`을 짧게 남긴다.",
     "로컬 transcript 관찰과 서버 과금 확인은 별개이며, 실제 실행 model을 확인할 수 없으면 요청 설정만 확인됐다고 쓴다.",
 }
 

@@ -79,7 +79,7 @@ parent가 결과를 통합·검증한다. branch 전략을 임의로 바꾸지 �
 [autonomy policy](autonomy-policy.md)를 따른다.
 
 관찰은 기존 native UI/tools와 subagent 실행 메타데이터를 사용한다.
-기존 계획/결과 보고에 `경로(main/native) / Risk / 호출 역할 / 요청 model·effort / 선택 이유 / 확인된 실행 model`을 짧게 남긴다.
+subagent를 호출했으면 결과 보고 `상태:` 줄의 해당 칸 괄호에 `호출 역할 / 요청 model·effort / 선택 이유 / 확인된 실행 model`을 짧게 남긴다.
 로컬 transcript 관찰과 서버 과금 확인은 별개이며, 실제 실행 model을 확인할 수 없으면 요청 설정만 확인됐다고 쓴다.
 설정 존재, 요청 profile, 실제 응답/변경/검증, 확인된 실행 model을 구분한다.
 실행 model 메타데이터가 없으면 확인 불가로 보고하고 agent의 자기 진술로 대체하지 않는다.

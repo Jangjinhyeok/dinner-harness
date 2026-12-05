@@ -23,10 +23,14 @@ migration/schema, security(auth/crypto/trust/anti-cheat), public API/ABI, build/
 시작 시 짧게 `Risk: LOW|HIGH / 근거: 영향·가역성 / 검증: 필수 검사·독립 검토 /
 수용 조건: 검증·검토·HIGH 사람 결과 수용`을 제시한다. 조사 중 위험이 바뀌면 근거와
 남은 조건을 갱신한다. 사소한 작업에 질문, HANDOFF 또는 Two-CLI를 강제하지 않는다.
+후속 요청은 바꾸는 코드(동작을 바꾸는 prompt·설정 포함) 영역이나 검증 방법이 달라지면
+Risk 줄을 다시 쓰고, 같은 영역의 재시도·값 조정과 HIGH 신호 없는 1~2줄·문서만의 수정은
+생략한다. 근거·수용 조건이 같으면 `Risk: LOW / 검증: …`으로 줄인다.
 
-완료 보고는 다음 상태를 실제 증거와 함께 구분한다: 계획, 구현, deterministic 검증
-(PASS/FAIL/not_run), self-review, 독립 검토(PASS/FAIL/BLOCKED/not_run), 사람 수용
-(수용/대기/LOW 해당 없음). 계획 완료가 구현·검증·수용 완료를 뜻하지 않는다.
+완료 보고 마지막 줄에 실제 증거로 `상태: 검증 PASS|FAIL|not_run(사유) / self-review
+이슈 없음|이슈 N개 / 독립 검토 PASS|FAIL|BLOCKED|not_run(사유) / 수용 수용|대기|해당 없음(LOW)`을
+쓰고 미완인 계획·구현은 앞에 붙인다. 이슈 내용은 본문에 쓴다. 계획 완료가 구현·검증·수용
+완료를 뜻하지 않는다.
 계획만 요청되면 계획 검토 범위를 밝히고 구현·runtime 검증은 not_run 및 향후 필수
 조건으로 남긴다. HIGH 계획 결과도 독립 검토와 사람 수용이 필요하며 설계 검토는
 구현 후 독립 검토를 대체하지 않는다. 미충족 조건을 최종 보고에서 숨기지 않는다.
@@ -35,7 +39,9 @@ migration/schema, security(auth/crypto/trust/anti-cheat), public API/ABI, build/
 
 사용자가 요청한 로컬 구현·검증은 재승인 없이 진행한다. 구현자는 프로젝트 기준의
 deterministic 검증과 self-review를 수행한다. 중요한 변경은 별도 context의 reviewer 1회를
-활용하고, HIGH에는 독립 검토와 사람의 결과 수용을 유지한다. 추가 specialist는
+활용하고, HIGH에는 독립 검토와 사람의 결과 수용을 유지한다. 중요한 변경은 LOW라도
+여러 호출 지점이 의존하는 공유 로직·데이터 형식·수명/동시성을 바꾸거나 바뀐 분기를 검증으로
+직접 확인하지 못한 변경이며, 테스트·재현으로 확인한 값·heuristic 조정은 아니다. 추가 specialist는
 실제로 다른 미해결 위험 축이 있을 때만 사용한다. 사전 challenge와 사후 review는 목적이 다르다.
 파일 수나 비단순 여부만으로 consult→challenge→jury를 강제하지 않는다.
 
@@ -43,7 +49,7 @@ LOW는 검증과 결과 보고로 완료한다. HIGH 로컬 구현은 승인 범
 사람 수용 전에는 완료 수용을 선언하지 않는다. headless HIGH는 구현 후 종료하며 다음 gate로
 자동 진행하지 않는다. commit/push/merge/deploy는 별도의 권한이며 LOW도 자동 허용되지 않는다.
 Builder self-report, 실제 deterministic 실행 기록, independent review를 구별한다.
-수행하지 않은 검토는 not_run이다. 구체적 결함이 없으면 PASS를 허용한다.
+구체적 결함이 없으면 PASS를 허용한다.
 REQUEST CHANGES/FAIL → 수정 반영 → 해당 변경과 검증 증거의 독립 재검토를 구분한다.
 수정자의 반영 보고만으로 PASS로 바꾸지 않는다. 재검토 전에는 원래 판정과
 `수정 반영, 재검토 대기`를 함께 기록한다. PASS도 사람 수용을 대신하지 않는다.
