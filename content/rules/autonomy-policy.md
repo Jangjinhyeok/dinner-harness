@@ -1,14 +1,14 @@
 # Autonomy and Risk Policy
 
-2026-09-10: 기본은 같은 세션의 설계·구현·검증이다(ADR-0022, Claude 기본은 ADR-0023). 기존 ADR의
-강제 consult/jury와 Codex 영구 degraded 설명은 당시 기록으로 보존하되 현재 운영 정책은 이 문서를 따른다.
+기본은 같은 세션의 설계·구현·검증이다(ADR-0022, Claude 기본은 ADR-0023). ADR에 남은 강제
+consult/jury와 Codex degraded 설명은 기록이며, 현재 운영 정책은 이 문서를 따른다.
 
 ## Risk와 compute
 
 Risk는 변경의 영향과 비가역성, compute는 필요한 추론 자원이다. 서로 대체하지 않는다.
 Risk는 `LOW/HIGH` 2단계이며 MEDIUM은 없다. Compute는 `LOW/NORMAL/HIGH` 3단계다.
 model effort의 `medium`도 Risk 값이 아니다. 보고 시 `Risk: LOW / Compute: HIGH`처럼
-축 이름을 붙인다. Headless routing은 Risk HIGH를 effective Compute HIGH로 올리지만
+축 이름을 붙인다. Headless routing(orchestrator가 설치된 Codex target에서만)은 Risk HIGH를 effective Compute HIGH로 올리지만
 Compute HIGH가 Risk HIGH를 뜻하지는 않는다. Controller의 legacy `tier` 필드는 Risk다.
 LOW는 범위가 명확하고 되돌릴 수 있는 로컬 변경이다.
 HIGH는 replication/RPC/net serialization, save/serialization format, live config/feature flag,
@@ -52,12 +52,12 @@ REQUEST CHANGES/FAIL → 수정 반영 → 해당 변경과 검증 증거의 독
 ## 안전 경계
 
 AGENTS/skill/prompt는 모델의 행동 지침이다. 원문 읽기·risk 분류·보고·사람 수용을
-prompt만으로 강제 집행했다고 주장하지 않는다. Controller는 선언된 Risk를 파싱하고
+prompt만으로 강제 집행했다고 주장하지 않는다. Controller(orchestrator가 설치된 Codex target)는 선언된 Risk를 파싱하고
 누락/알 수 없는 값은 HIGH로 처리하지만 코드 의미를 분석해 잘못 선언된 LOW를
 자동 판별하지 않는다. Native hook과 delta 검사도 의미적 risk 분류나 독립 검토의 증거가 아니다.
 scope/secret 검사, baseline/delta 사용자 변경 보호, pinned HANDOFF 변조 검사를 유지한다.
 Native PreToolUse 지원·차단은 CLI 버전/도구/설정별로 검증하며 모든 I/O 보안 경계로 간주하지 않는다.
-headless controller net은 turn 이후 delta 검사다. hook 차단과 같은 기능이 아니며 하나로
+headless controller net(같은 Codex target)은 turn 이후 delta 검사다. hook 차단과 같은 기능이 아니며 하나로
 다른 하나를 제거하지 않는다. inline에서 동등한 강제 검사가 없으면 그 차이를 알리고
 엄격한 scope 검사가 필요한 작업을 자동 inline 전환하지 않는다.
 권한 또는 검사 실패를 우회하거나 blanket rollback으로 기존 dirt를 지우지 않는다.

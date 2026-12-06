@@ -77,7 +77,7 @@ ADR-0001~0005는 이 repo(dinner-harness) 이전 dinner-claude 시절 문서로,
 | `shell_guard` | Pre · Bash·PowerShell | 파괴 셸 명령(재귀 삭제 등)·git hook 우회(`--no-verify`, `core.hooksPath` 등)를 내장 lexer·규칙으로 검출. enforce | ADR-0024 |
 | `scope_check` | Pre · Edit·Write·NotebookEdit | cycle 스코프 밖 파일 수정 차단. always-block(보호 인프라 파일 블랙리스트) + scope codeblock(HANDOFF.md 화이트리스트) 2 layer. 이 1-CLI 설치에는 HANDOFF가 없어 scope layer는 항상 통과하고 always-block만 동작 | ADR-0005 |
 | `suggest_compact` | Pre · Edit·Write | Edit·Write 누적(기본 50회, `COMPACT_THRESHOLD`) 시 `systemMessage`로 사용자에게 `/compact` 제안. 룰셋·차단 없음, 항상 exit 0 (advisory) | strategic-compact skill (ECC), 2026-06-01 |
-| `learning_log` | Post·PostFailure · Bash·PowerShell | Bash/PowerShell 출력의 강한 실패 신호(컴파일/링크/빌드 에러 등)만 포착 → `learning_log.log`. `learnings-review` skill이 반복 항목을 CLAUDE.md로 승격. 차단 없음, 항상 exit 0 (advisory) | ADR-0004 / gap #4, 2026-06-01 |
+| `learning_log` | Post·PostFailure · Bash·PowerShell | Bash/PowerShell 출력의 강한 실패 신호(컴파일/링크/빌드 에러 등)만 포착 → `learning_log.log`. `learnings-review` skill이 반복 항목을 검토해 CLAUDE.md 승격 후보를 보고(승격은 요청 시). 차단 없음, 항상 exit 0 (advisory) | ADR-0004 / gap #4, 2026-06-01 |
 | `route_nudge` | UserPromptSubmit | 구현 의도마다 inline 기본 실행 route(ADR-0023)와 `[risk]`(HIGH 사전 경고, 완료 보고 `상태: Risk …` 줄)·`[language]`(한국어 고정) 지시를 한국어로 context에 주입하고, cwd가 UE repo(`*.uproject` 또는 `Source/*/*.Build.cs`)이면서 UE 도메인 신호가 있으면 focused reference consult 권고도 덧붙임. 차단·직접 dispatch 없음(항상 exit 0) | 2026-06-16, 2026-08-07 auto-route protocol, 2026-11-17 한국어화, 2026-12-05 상태 줄 Risk 칸 |
 | `context_nudge` | UserPromptSubmit | 세션 첫 호출 대비 컨텍스트 증가량이 `CONTEXT_NUDGE_SOFT`(기본 120K) 이상이면 "앞 작업과 무관하면 `/clear`·새 세션을 권하고 요청은 그대로 처리" 한 줄을 주입, `CONTEXT_NUDGE_HARD`(기본 150K) 이상이면 `/compact` 권유를 덧붙임. transcript는 끝에서부터 제한된 크기만 읽음. 차단 없음(항상 exit 0) | ADR-0028 D2c, 2026-12-02 |
 
@@ -224,5 +224,5 @@ Two-CLI workflow 인프라(`roles/`, `rules/_mode/`, HANDOFF/RESULT)는 이 1-CL
 - **ECC research-first 복원** — `CLAUDE.md §1.5` always-on 복원 + 미설치 ECC skill·MCP·command를 가리키던 dangling pointer 정리.
 - **프로젝트 컨벤션 템플릿** — `templates/`에 엔진 `VERSION.md`·ADR 추가(agent가 참조하던 `docs/engine-reference`·`docs/architecture` 구현). research-first 백킹용 Context7 MCP 등록.
 - **워크플로우 skill cherry-pick** — `scope-check`·`hotfix`·`changelog`(Game Studios), 엔진 인식 `codebase-onboarding`(ECC). 전부 비설치 모델로 적응.
-- **학습 persistence** — 첫 PostToolUse hook `learning_log`(Bash 실패 포착) + `learnings-review` skill(CLAUDE.md 승격). 예약돼 있던 ADR-0004 활성화.
+- **학습 persistence** — 첫 PostToolUse hook `learning_log`(Bash 실패 포착) + `learnings-review` skill(검토·CLAUDE.md 승격 후보 보고, 승격은 요청 시). 예약돼 있던 ADR-0004 활성화.
 - **Karpathy 효과 확인 신호** — `CLAUDE.md §1`에 관찰 가능한 self-audit 추가.

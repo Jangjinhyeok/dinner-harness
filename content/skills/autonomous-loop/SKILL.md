@@ -5,11 +5,13 @@ description: Complete authorized implementation with relevant checks and evidenc
 
 # Autonomous Implementation Loop
 
-Read [autonomy policy](../../rules/autonomy-policy.md) for risk classification.
+Apply [autonomy policy](../../rules/autonomy-policy.md) for risk classification; where the
+runtime already loaded it (Claude Code loads `rules/`), use that copy instead of reading it again.
 The user's request supplies the implementation authority already granted. Define observable
 completion criteria and explain important risk. Main owns decomposition, design decisions,
 integration and final responsibility; it need not write every implementation itself.
-Before nontrivial implementation, read [agent routing](../../rules/agent-routing.md) and choose
+Before nontrivial implementation, apply [agent routing](../../rules/agent-routing.md) (the loaded
+copy where `rules/` is auto-loaded) and choose
 direct work, a named native implementation role, or, only where the orchestrator is installed
 (Codex target; not the Claude 1-CLI install), headless dispatch. Delegate a
 bounded implementation with clear acceptance/verification when separation is useful; do small

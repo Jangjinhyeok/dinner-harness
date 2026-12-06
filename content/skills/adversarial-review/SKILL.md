@@ -5,7 +5,8 @@ description: Perform evidence-based independent review of important changes, add
 
 # Independent Review
 
-Read [autonomy policy](../../rules/autonomy-policy.md). Review is read-only.
+Apply [autonomy policy](../../rules/autonomy-policy.md), using the loaded copy where `rules/` is
+auto-loaded. Review is read-only.
 Use the explicit `code-reviewer` role for general review or `cpp-reviewer` for C++ specialist review,
 following [agent routing](../../rules/agent-routing.md). A review task name on a `default` agent does
 not select the reviewer profile. Record the reason for an exceptional role/model choice; distinguish

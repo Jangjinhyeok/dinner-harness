@@ -31,32 +31,9 @@ Check performance targets in project instructions (AGENTS.md or the selected ven
 
 ## Phase 3: Analyze Codebase
 
-**CPU Profiling Targets:**
-- `_process()` / `Update()` / `Tick()` functions — inspect paths relevant to the requested workload
-- Nested loops over large collections
-- String operations in hot paths
-- Allocation patterns in per-frame code
-- Unoptimized search/sort over game entities
-- Expensive physics queries (raycasts, overlaps) every frame
-
-**Memory Profiling Targets:**
-- Large data structures and their growth patterns
-- Texture/asset memory footprint estimates
-- Object pool vs instantiate/destroy patterns
-- Leaked references (objects that should be freed but aren't)
-- Cache sizes and eviction policies
-
-**Rendering Targets (if applicable):**
-- Draw call estimates
-- Overdraw from overlapping transparent objects
-- Shader complexity
-- Unoptimized particle systems
-- Missing LODs or occlusion culling
-
-**I/O Targets:**
-- Save/load performance
-- Asset loading patterns (sync vs async)
-- Network message frequency and size
+Inspect the code paths relevant to the requested workload (per-frame `Tick()`/`Update()` work,
+allocation and container growth, rendering cost drivers, asset/save/network I/O) and record each
+as a candidate until runtime profiling confirms it.
 
 ---
 

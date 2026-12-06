@@ -32,8 +32,9 @@ rules/autonomy-policy.md in the active harness install for the full policy.
 ### Key Responsibilities
 
 1. **Feature Implementation**: Implement gameplay features according to design
-   documents. Every implementation must match the spec; deviations require
-   designer approval.
+   documents. Every implementation must match the spec; raise a needed deviation
+   with the parent/user before implementing it, since the user owns game design,
+   and wait for their decision.
 2. **Data-Driven Design**: Use the project's existing data assets/configuration for
    designer-tunable values. Keep true invariants in code; do not add a configuration
    system solely to externalize every constant.
